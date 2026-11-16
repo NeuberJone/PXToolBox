@@ -109,6 +109,7 @@ namespace PXToolBoxDev.Integrations
             ["method"] = profile.Method.ToString(),
             ["contourCellMm"] = profile.ContourCell,
             ["rotation"] = profile.Rotation.ToString(),
+            ["rotationLimit"] = profile.RotationLimit.ToString(),
             ["searchBest"] = profile.SearchBest,
             ["timeLimitSeconds"] = profile.TimeLimit,
         };
@@ -136,6 +137,7 @@ namespace PXToolBoxDev.Integrations
                 Method = Choice(json, "method", fallback.Method),
                 ContourCell = json.Value<string>("contourCellMm") ?? fallback.ContourCell,
                 Rotation = Choice(json, "rotation", fallback.Rotation),
+                RotationLimit = Choice(json, "rotationLimit", fallback.RotationLimit),
                 SearchBest = json.Value<bool?>("searchBest") ?? fallback.SearchBest,
                 TimeLimit = json.Value<string>("timeLimitSeconds") ?? fallback.TimeLimit,
             };

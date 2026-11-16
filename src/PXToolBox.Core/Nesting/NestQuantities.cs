@@ -18,7 +18,7 @@ namespace PXToolBox.Core.Nesting
         {
             var sources = Sources(items.Count, quantities);
             var expanded = sources.Select((source, k) =>
-                new NestItem(k, Name(items[source].Name, sources, k), items[source].Width, items[source].Height)).ToList();
+                new NestItem(k, Name(items[source].Name, sources, k), items[source].Width, items[source].Height, items[source].Rotation)).ToList();
             return (expanded, sources);
         }
 
@@ -27,7 +27,7 @@ namespace PXToolBox.Core.Nesting
         {
             var sources = Sources(pieces.Count, quantities);
             var expanded = sources.Select((source, k) =>
-                new ContourPiece(k, Name(pieces[source].Name, sources, k), pieces[source].Shapes)).ToList();
+                new ContourPiece(k, Name(pieces[source].Name, sources, k), pieces[source].Shapes, pieces[source].Rotation)).ToList();
             return (expanded, sources);
         }
 

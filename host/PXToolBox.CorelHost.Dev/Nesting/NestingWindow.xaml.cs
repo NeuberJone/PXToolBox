@@ -69,7 +69,8 @@ namespace PXToolBoxDev.Nesting
                          {
                              PageMode, RollMode, AreasMode, AreasAsTyped, AreasSmallestFirst, AreasLargestFirst, ResizePage,
                              OriginTopLeft, OriginTopRight, OriginBottomLeft, OriginBottomRight,
-                             BoxMethod, ContourMethod, NoRotation, HalfTurn, QuarterTurns, SearchBest, SplitByLayer,
+                             BoxMethod, ContourMethod, NoRotation, HalfTurn, QuarterTurns, LimitNone, LimitHalfTurn, LimitQuarterTurns,
+                             SearchBest, SplitByLayer,
                          })
             {
                 toggle.Checked += OnInputsChanged;
@@ -232,6 +233,9 @@ namespace PXToolBoxDev.Nesting
             Rotation = QuarterTurns.IsChecked == true ? NestingProfileRotation.QuarterTurns
                 : HalfTurn.IsChecked == true ? NestingProfileRotation.HalfTurn
                 : NestingProfileRotation.None,
+            RotationLimit = LimitNone.IsChecked == true ? NestingProfileRotation.None
+                : LimitHalfTurn.IsChecked == true ? NestingProfileRotation.HalfTurn
+                : NestingProfileRotation.QuarterTurns,
             SearchBest = SearchBest.IsChecked == true,
             TimeLimit = TimeLimit.Text,
         };
@@ -279,6 +283,9 @@ namespace PXToolBoxDev.Nesting
             (profile.Rotation == NestingProfileRotation.QuarterTurns ? QuarterTurns
                 : profile.Rotation == NestingProfileRotation.HalfTurn ? HalfTurn
                 : NoRotation).IsChecked = true;
+            (profile.RotationLimit == NestingProfileRotation.None ? LimitNone
+                : profile.RotationLimit == NestingProfileRotation.HalfTurn ? LimitHalfTurn
+                : LimitQuarterTurns).IsChecked = true;
             SearchBest.IsChecked = profile.SearchBest;
             TimeLimit.Text = profile.TimeLimit;
         }
@@ -391,6 +398,26 @@ namespace PXToolBoxDev.Nesting
             : HalfTurn.IsChecked == true ? ContourNester.Rotations.HalfTurn
             : ContourNester.Rotations.None;
 
+        /// <summary>O máximo que o tecido aceita (restrição: corta também o giro próprio das peças).</summary>
+        private ContourNester.Rotations ChosenLimit =>
+            LimitNone.IsChecked == true ? ContourNester.Rotations.None
+            : LimitHalfTurn.IsChecked == true ? ContourNester.Rotations.HalfTurn
+            : ContourNester.Rotations.QuarterTurns;
+
+        /// <summary>Linha do relatório com as peças de giro próprio e as que o máximo do tecido limitou. Null sem
+        /// nenhuma.</summary>
+        private string? RotationLine()
+        {
+            var own = _selection.Items.Where(i => i.Rotation != null).ToList();
+            if (own.Count == 0) return null;
+            var limit = ChosenLimit;
+            var line = $"Giro próprio: {string.Join(", ", own.Select(i => $"{i.Name} ({NestRotations.Name(i.Rotation!.Value)})"))}";
+            var limited = own.Where(i => i.Rotation > limit).Select(i => i.Name).ToList();
+            if (limited.Count > 0)
+                line += $". O tecido aceita no máximo “{NestRotations.Name(limit)}” — limitado: {string.Join(", ", limited)}";
+            return line;
+        }
+
         private void Window_Loaded(object sender, RoutedEventArgs e) => _keyboardRouter.Install();
 
         private void Window_Activated(object sender, EventArgs e)
@@ -475,7 +502,9 @@ namespace PXToolBoxDev.Nesting
             try
             {
                 var quantities = Quantities();
-                var (items, sources) = NestQuantities.Expand(_selection.Items, quantities);
+                var (expanded, sources) = NestQuantities.Expand(_selection.Items, quantities);
+                // Giro de cada peça: o próprio ou o padrão do tecido, nunca além do máximo do tecido.
+                var items = NestRotations.Resolve(expanded, ChosenRotations, ChosenLimit).Items;
                 var search = SearchBest.IsChecked == true;
                 var orders = search ? NestOrders.All : new[] { NestOrder.LongestSide };
                 var limit = TimeLimitValue();
@@ -523,7 +552,7 @@ namespace PXToolBoxDev.Nesting
                         foreach (var fill in laid.Fills) DrawBoxes(fill.Result, fill.Left, frames, fill.Top);
                     };
                     _redraw();
-                    ReportText.Text = WithSearch(AreasReport(areaResult, sheets || split ? NestAreaOrder.AsTyped : ChosenAreaOrder, origin, sheets, split), search ? found : null);
+                    ReportText.Text = WithSearch(WithLine(AreasReport(areaResult, sheets || split ? NestAreaOrder.AsTyped : ChosenAreaOrder, origin, sheets, split), RotationLine()), search ? found : null);
                     var placedCount = areaResult.Fills.Sum(f => f.Result.Placements.Count);
                     ShowOutcome(placedCount, areaResult.Unplaced.Count, "Prévia pronta.");
                     return;
@@ -545,7 +574,7 @@ namespace PXToolBoxDev.Nesting
                 _redraw();
                 var comparison = Comparison(quantities, result.Unplaced.Count,
                     result.Placements.Select(p => (p.Item.Index, p.X, p.Y, p.Width, p.Height)));
-                ReportText.Text = WithSearch(WithLine(Report(result, roll, origin), comparison), search ? best : null);
+                ReportText.Text = WithSearch(WithLine(WithLine(Report(result, roll, origin), RotationLine()), comparison), search ? best : null);
                 ShowOutcome(result.Placements.Count, result.Unplaced.Count, "Prévia pronta.");
             }
             catch (ArgumentException ex)
@@ -619,6 +648,7 @@ namespace PXToolBoxDev.Nesting
                 var search = SearchBest.IsChecked == true;
                 var orders = search ? NestOrders.All : new[] { NestOrder.Area };
                 var rotations = ChosenRotations;
+                var fabricLimit = ChosenLimit;
                 var origin = ChosenOrigin;
                 var quantities = Quantities();
                 if (_selection.Contours == null)
@@ -638,7 +668,8 @@ namespace PXToolBoxDev.Nesting
                 }
 
                 var reading = _selection.Contours;
-                var (pieces, sources) = NestQuantities.Expand(reading.Pieces, quantities);
+                var (expanded, sources) = NestQuantities.Expand(reading.Pieces, quantities);
+                var pieces = NestRotations.Resolve(expanded, rotations, fabricLimit).Pieces;
                 var layerOf = LayerOf(sources);
                 var generation = _generation;
                 var calculation = new CancellationTokenSource();
@@ -696,7 +727,7 @@ namespace PXToolBoxDev.Nesting
                                     foreach (var fill in laid.Fills) DrawContours(fill.Result, fill.Left, frames, fill.Top);
                                 };
                                 _redraw();
-                                ReportText.Text = WithSearch(ContourAreasReport(found.Result, areaOrder, origin, reading, found.Seconds, sheetHeight != null, split), search ? found : null);
+                                ReportText.Text = WithSearch(WithLine(ContourAreasReport(found.Result, areaOrder, origin, reading, found.Seconds, sheetHeight != null, split), RotationLine()), search ? found : null);
                                 ShowOutcome(found.Result.Fills.Sum(f => f.Result.Placements.Count), found.Result.Unplaced.Count,
                                     "Prévia pronta (conferida: sem sobreposição e com a distância pedida).", problems);
                             });
@@ -723,7 +754,7 @@ namespace PXToolBoxDev.Nesting
                                 _redraw();
                                 var comparison = Comparison(quantities, result.Unplaced.Count,
                                     result.Placements.Select(p => (p.Piece.Index, p.X, p.Y, p.Width, p.Height)));
-                                ReportText.Text = WithSearch(WithLine(ContourReport(result, roll, origin, reading, found.Seconds), comparison), search ? found : null);
+                                ReportText.Text = WithSearch(WithLine(WithLine(ContourReport(result, roll, origin, reading, found.Seconds), RotationLine()), comparison), search ? found : null);
                                 ShowOutcome(result.Placements.Count, result.Unplaced.Count,
                                     "Prévia pronta (conferida: sem sobreposição e com a distância pedida).", problems);
                             });

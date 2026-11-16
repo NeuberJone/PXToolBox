@@ -62,7 +62,12 @@ namespace PXToolBoxDev.Nesting
         public NestOrigin Origin { get; set; } = NestOrigin.TopLeft;
         public NestingProfileMethod Method { get; set; } = NestingProfileMethod.Box;
         public string ContourCell { get; set; } = "5";
+        /// <summary>Giro padrão do tecido: o das peças sem giro próprio (marcado pelo painel).</summary>
         public NestingProfileRotation Rotation { get; set; } = NestingProfileRotation.None;
+
+        /// <summary>O máximo que o tecido aceita — restrição obrigatória, vale também para as peças com giro próprio
+        /// (<see cref="NestRotations"/>). Perfis de antes da dev.120: sem limite.</summary>
+        public NestingProfileRotation RotationLimit { get; set; } = NestingProfileRotation.QuarterTurns;
         public bool SearchBest { get; set; }
         public string TimeLimit { get; set; } = "30";
 

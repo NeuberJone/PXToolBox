@@ -725,6 +725,55 @@ namespace PXToolBox.Tests
             Assert.True(thread.Join(TimeSpan.FromSeconds(30)), "A janela não terminou.");
             if (failure != null) throw failure;
         }
+
+        [Fact]
+        public void OwnRotation_WinsOverTheFabricDefault_ButNotOverItsLimit()
+        {
+            Exception? failure = null;
+            var thread = new Thread(() =>
+            {
+                try
+                {
+                    // Página de 100 de largura: peças de 120 × 20 só cabem deitadas (giradas 90°).
+                    var items = new[]
+                    {
+                        new NestItem(0, "Manga", 120, 20, ContourNester.Rotations.QuarterTurns),
+                        new NestItem(1, "Faixa", 120, 20, ContourNester.Rotations.None),
+                    };
+                    var host = new RecordingHost();
+                    var window = new NestingWindow(new NestingSelection(items, 100, 300), host);
+                    try
+                    {
+                        T Find<T>(string name) => (T)window.FindName(name);
+                        var report = Find<TextBox>("ReportText");
+                        Find<TextBox>("AreaMargin").Text = "0";
+                        Find<TextBox>("Spacing").Text = "0";
+                        Assert.True(Find<RadioButton>("NoRotation").IsChecked);       // padrão do tecido: não girar
+                        Assert.True(Find<RadioButton>("LimitQuarterTurns").IsChecked); // sem limite
+
+                        Assert.Contains("1 peça(s) encaixada(s), 1 girada(s) 90°", report.Text);
+                        Assert.Contains("Não couberam: Faixa", report.Text);
+                        Assert.Contains("Giro próprio: Manga (90° em 90°), Faixa (não girar)", report.Text);
+                        Assert.DoesNotContain("limitado", report.Text);
+                        Find<Button>("ApplyButton").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                        var applied = Assert.Single(host.Applied).Result;
+                        Assert.Equal("Manga", Assert.Single(applied.Placements).Item.Name);
+                        Assert.True(applied.Placements[0].Rotated);
+
+                        // O tecido aceita no máximo 180°: a manga também não gira mais.
+                        Find<RadioButton>("LimitHalfTurn").IsChecked = true;
+                        Assert.Contains("0 peça(s) encaixada(s)", report.Text);
+                        Assert.Contains("O tecido aceita no máximo “0° e 180°” — limitado: Manga", report.Text);
+                    }
+                    finally { window.Close(); }
+                }
+                catch (Exception ex) { failure = ex; }
+            });
+            thread.SetApartmentState(ApartmentState.STA);
+            thread.Start();
+            Assert.True(thread.Join(TimeSpan.FromSeconds(30)), "A janela não terminou.");
+            if (failure != null) throw failure;
+        }
     }
 }
 #endif

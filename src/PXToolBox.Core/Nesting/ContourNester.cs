@@ -25,11 +25,13 @@ namespace PXToolBox.Core.Nesting
     /// </summary>
     public sealed class ContourPiece
     {
-        public ContourPiece(int index, string name, IReadOnlyList<IReadOnlyList<IReadOnlyList<NestPoint>>> shapes)
+        public ContourPiece(int index, string name, IReadOnlyList<IReadOnlyList<IReadOnlyList<NestPoint>>> shapes,
+            ContourNester.Rotations? rotation = null)
         {
             Index = index;
             Name = name;
             Shapes = shapes;
+            Rotation = rotation;
             var points = shapes.SelectMany(s => s).SelectMany(r => r).ToList();
             if (points.Count == 0) throw new ArgumentException($"A peça “{name}” não tem contorno.");
             MinX = points.Min(p => p.X);
@@ -45,6 +47,9 @@ namespace PXToolBox.Core.Nesting
         public double MinY { get; }
         public double Width { get; }
         public double Height { get; }
+
+        /// <summary>Giro próprio da peça (<see cref="NestRotations"/>); null = o giro do encaixe.</summary>
+        public ContourNester.Rotations? Rotation { get; }
     }
 
     /// <summary>Peça encaixada: girada <see cref="Rotation"/> graus (anti-horário na tela, como
@@ -130,6 +135,8 @@ namespace PXToolBox.Core.Nesting
 
         public const long MaximumGridCells = 40_000_000;
 
+        /// <summary>Do mais restrito ao mais livre, e cada um contém o anterior — <see cref="NestRotations"/> depende
+        /// dessa ordem (o máximo do tecido é um mínimo).</summary>
         public enum Rotations
         {
             None,
@@ -163,14 +170,8 @@ namespace PXToolBox.Core.Nesting
             if (columns <= 0 || rowLimit <= 0) throw new ArgumentException("A margem não deixa espaço para as peças.");
             var reach = (int)Math.Ceiling(spacing / cell - 1e-9);
 
-            var angles = rotations switch
-            {
-                Rotations.QuarterTurns => new[] { 0, 90, 180, 270 },
-                Rotations.HalfTurn => new[] { 0, 180 },
-                _ => new[] { 0 },
-            };
-
-            var masks = pieces.ToDictionary(p => p, p => angles.Select(a => Mask.Of(p, a, cell)).ToArray());
+            // Cada peça com os giros dela (giro próprio, ou o do encaixe): peças com giros diferentes no mesmo mapa.
+            var masks = pieces.ToDictionary(p => p, p => NestRotations.Angles(p.Rotation ?? rotations).Select(a => Mask.Of(p, a, cell)).ToArray());
             if ((long)columns * (rowLimit ?? masks.Values.Sum(m => m.Max(x => Math.Max(x.Rows, x.Columns)) + reach)) > MaximumGridCells)
                 throw new ArgumentException("Área grande demais para essa precisão. Aumente a precisão (mm).");
 
@@ -274,7 +275,7 @@ namespace PXToolBox.Core.Nesting
             var mirrored = pieces.Select(piece =>
             {
                 var copy = new ContourPiece(piece.Index, piece.Name,
-                    Map(piece.Shapes, p => new NestPoint(flipX ? -p.X : p.X, flipY ? -p.Y : p.Y)));
+                    Map(piece.Shapes, p => new NestPoint(flipX ? -p.X : p.X, flipY ? -p.Y : p.Y)), piece.Rotation);
                 originals[copy] = piece;
                 return copy;
             }).ToList();

@@ -134,12 +134,19 @@
                     <TextBlock Text="Precisão do contorno (mm)" />
                     <TextBox x:Name="ContourCell" Text="5"
                              ToolTip="Tamanho do quadradinho da grade usada no cálculo (0,5 a 50 mm). Menor = encaixe mais justo e mais lento. A distância pedida é sempre respeitada." />
-                    <TextBlock Text="Girar as peças" Margin="0,12,0,0" />
+                    <TextBlock Text="Girar as peças (sem giro próprio)" Margin="0,12,0,0"
+                               ToolTip="Giro padrão do tecido. Peças marcadas no painel (“Giro no encaixe”) usam o giro delas. 0° = a peça como está desenhada." />
                     <RadioButton x:Name="NoRotation" GroupName="Rotation" IsChecked="True" Content="Não girar" />
                     <RadioButton x:Name="HalfTurn" GroupName="Rotation" Content="Só 180°"
                                  ToolTip="Só pelo contorno. Virar de cabeça para baixo mantém a direção do tecido (e não muda a caixa da peça)." />
                     <RadioButton x:Name="QuarterTurns" GroupName="Rotation" Content="90°, 180° e 270°"
                                  ToolTip="Gira quando isso encurta o comprimento. Girar 90° muda a direção da arte e do tecido." />
+                    <TextBlock Text="O tecido aceita no máximo" Margin="0,8,0,0"
+                               ToolTip="Restrição do tecido: vale para todas as peças, inclusive as marcadas com giro próprio. O relatório avisa quando uma marcação foi limitada." />
+                    <RadioButton x:Name="LimitNone" GroupName="RotationLimit" Content="Não girar" />
+                    <RadioButton x:Name="LimitHalfTurn" GroupName="RotationLimit" Content="0° e 180°"
+                                 ToolTip="Nenhuma peça gira 90°. Pela caixa, 180° não muda nada (a caixa é a mesma)." />
+                    <RadioButton x:Name="LimitQuarterTurns" GroupName="RotationLimit" IsChecked="True" Content="90° em 90° (sem limite)" />
                     <CheckBox x:Name="SearchBest" Content="Procurar o melhor encaixe" Margin="0,12,0,4"
                               ToolTip="Tenta várias ordens de peças (maior lado, maior área, mais largas, mais altas, maior perímetro) e fica com a que encaixa mais peças no menor comprimento. Pelo contorno, leva até 5 vezes mais tempo." />
                     <TextBlock Text="Tempo máximo (s)" />

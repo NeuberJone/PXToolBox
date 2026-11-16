@@ -44,7 +44,7 @@ namespace PXToolBox.Tests
             NestingProfileStore.Save(new[]
             {
                 new NestingProfile { Name = " Rolo 160 ", Area = NestingProfileArea.Roll, RollWidth = "160", RollHeight = "300", GroupBlocks = true, BlockGap = "0,5", Legends = true, SplitByLayer = true, Method = NestingProfileMethod.Contour,
-                    Rotation = NestingProfileRotation.HalfTurn, SearchBest = true, TimeLimit = "45", Margin = "1", Spacing = "0,3", ContourCell = "2" },
+                    Rotation = NestingProfileRotation.HalfTurn, RotationLimit = NestingProfileRotation.HalfTurn, SearchBest = true, TimeLimit = "45", Margin = "1", Spacing = "0,3", ContourCell = "2" },
                 new NestingProfile { Name = "Retalhos", Area = NestingProfileArea.Areas, AreasText = "A: 50 x 50\r\n30 x 30",
                     AreaOrder = NestAreaOrder.SmallestFirst, DrawAreas = false, ResizePage = true, Origin = NestOrigin.BottomRight },
             });
@@ -55,6 +55,7 @@ namespace PXToolBox.Tests
             Assert.Equal((NestingProfileArea.Roll, "160", NestingProfileMethod.Contour, NestingProfileRotation.HalfTurn, true, "45", "1", "0,3", "2"),
                 (roll.Area, roll.RollWidth, roll.Method, roll.Rotation, roll.SearchBest, roll.TimeLimit, roll.Margin, roll.Spacing, roll.ContourCell));
             var scraps = profiles[1];
+            Assert.Equal((NestingProfileRotation.HalfTurn, NestingProfileRotation.QuarterTurns), (roll.RotationLimit, scraps.RotationLimit));
             Assert.Equal((NestingProfileArea.Areas, "A: 50 x 50\r\n30 x 30", NestAreaOrder.SmallestFirst, false, true, NestOrigin.BottomRight),
                 (scraps.Area, scraps.AreasText, scraps.AreaOrder, scraps.DrawAreas, scraps.ResizePage, scraps.Origin));
             Assert.Equal(NestOrigin.TopLeft, roll.Origin);
@@ -83,6 +84,7 @@ namespace PXToolBox.Tests
             Assert.False(old.GroupBlocks);      // antes da dev.113: folhas uma embaixo da outra
             Assert.Equal(("2", false), (old.BlockGap, old.Legends));   // antes da dev.119: 2 cm, sem legenda
             Assert.False(old.SplitByLayer);
+            Assert.Equal(NestingProfileRotation.QuarterTurns, old.RotationLimit);   // antes da dev.120: sem limite
         }
 
         [Theory]
@@ -139,6 +141,7 @@ namespace PXToolBox.Tests
                     Find<TextBox>("RollWidth").Text = "150";
                     Find<TextBox>("Spacing").Text = "1";
                     Find<RadioButton>("QuarterTurns").IsChecked = true;
+                    Find<RadioButton>("LimitHalfTurn").IsChecked = true;
                     Find<CheckBox>("SearchBest").IsChecked = true;
                     Find<TextBox>("ProfileName").Text = "Rolo 150";
                     Click(Find<Button>("SaveProfileButton"));
@@ -168,9 +171,11 @@ namespace PXToolBox.Tests
                     Find<TextBox>("RollWidth").Text = "100";
                     Find<TextBox>("Spacing").Text = "0,5";
                     Find<RadioButton>("NoRotation").IsChecked = true;
+                    Find<RadioButton>("LimitQuarterTurns").IsChecked = true;
                     Find<CheckBox>("SearchBest").IsChecked = false;
 
                     Click((Button)list.Children[0]);
+                    Assert.True(Find<RadioButton>("LimitHalfTurn").IsChecked);
                     Assert.True(Find<RadioButton>("RollMode").IsChecked);
                     Assert.Equal(("160", "1", true, true), (Find<TextBox>("RollWidth").Text, Find<TextBox>("Spacing").Text,
                         Find<RadioButton>("QuarterTurns").IsChecked == true, Find<CheckBox>("SearchBest").IsChecked == true));

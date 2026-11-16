@@ -8,18 +8,23 @@ namespace PXToolBox.Core.Nesting
     /// entrada (devolvido nas posições para o chamador achar o objeto).</summary>
     public sealed class NestItem
     {
-        public NestItem(int index, string name, double width, double height)
+        public NestItem(int index, string name, double width, double height, ContourNester.Rotations? rotation = null)
         {
             Index = index;
             Name = name;
             Width = width;
             Height = height;
+            Rotation = rotation;
         }
 
         public int Index { get; }
         public string Name { get; }
         public double Width { get; }
         public double Height { get; }
+
+        /// <summary>Giro próprio da peça (<see cref="NestRotations"/>); null = o giro do encaixe. Pela caixa, só
+        /// <see cref="ContourNester.Rotations.QuarterTurns"/> gira (90°); 180° não muda a caixa.</summary>
+        public ContourNester.Rotations? Rotation { get; }
     }
 
     /// <summary>Onde a peça ficou, em mm, a partir do canto superior esquerdo da ÁREA (margem incluída).
@@ -84,7 +89,8 @@ namespace PXToolBox.Core.Nesting
     /// resultado para a mesma entrada (determinístico).</item>
     /// <item>Distância entre peças: cada peça ocupa (largura + distância) × (altura + distância) e a
     /// área útil ganha a mesma distância a mais, assim a última peça encosta na margem.</item>
-    /// <item>Margem: em volta da área inteira. Giro: só 90°, quando permitido.</item>
+    /// <item>Margem: em volta da área inteira. Giro: só 90°, quando permitido — pela peça
+    /// (<see cref="NestItem.Rotation"/>) ou, sem giro próprio, por <c>allowRotation</c>.</item>
     /// </list>
     /// Medidas inválidas: ArgumentException com a mensagem para o usuário.
     /// </summary>
@@ -126,7 +132,8 @@ namespace PXToolBox.Core.Nesting
             {
                 Rect? best = null;
                 var bestRotated = false;
-                foreach (var rotated in allowRotation && Math.Abs(item.Width - item.Height) > Epsilon ? new[] { false, true } : new[] { false })
+                var turns = item.Rotation.HasValue ? item.Rotation == ContourNester.Rotations.QuarterTurns : allowRotation;
+                foreach (var rotated in turns && Math.Abs(item.Width - item.Height) > Epsilon ? new[] { false, true } : new[] { false })
                 {
                     var w = (rotated ? item.Height : item.Width) + spacing;
                     var h = (rotated ? item.Width : item.Height) + spacing;

@@ -55,7 +55,7 @@ namespace PXToolBox.Outputs.Abstractions
         bool IsInsideGroup { get; }
 
         /// <summary>Agrupa ESTE objeto sozinho e devolve o grupo criado — o objeto original vira o
-        /// único filho dele. (Shape.Group() de um item falha no Corel 2025; o adaptador agrupa com um
+        /// único filho dele. (Shape.Group() de um item falha no Corel 2026; o adaptador agrupa com um
         /// auxiliar e apaga o auxiliar.)</summary>
         ICorelShape GroupAlone();
 

@@ -25,12 +25,13 @@ namespace PXToolBox.Outputs.Tools
     {
         public const double SizeToleranceMm = 0.5;
 
-        /// <summary>Peças da seleção em mm, na ordem dela. Nome vazio vira "Peça n".</summary>
+        /// <summary>Peças da seleção em mm, na ordem dela. Nome vazio vira "Peça n". Giro próprio: o marcado na peça
+        /// (<see cref="NestRotationService"/>).</summary>
         public IReadOnlyList<NestItem> ReadItems(ICorelSelection selection, double millimeter) =>
             selection.Shapes
                 .Select((shape, index) => new NestItem(index,
                     string.IsNullOrWhiteSpace(shape.Name) ? $"Peça {index + 1}" : shape.Name,
-                    shape.Width / millimeter, shape.Height / millimeter))
+                    shape.Width / millimeter, shape.Height / millimeter, NestRotationService.Read(shape)))
                 .ToList();
 
         /// <summary>Nome da camada de cada peça da seleção ("" sem camada), para separar por material. Só leitura.</summary>
@@ -138,7 +139,7 @@ namespace PXToolBox.Outputs.Tools
 
                 if (partlyBoxed) fallbacks.Add(name);
 
-                var piece = new ContourPiece(index, name, shapes);
+                var piece = new ContourPiece(index, name, shapes, items[index].Rotation);
                 pieces.Add(piece);
                 offsets.Add((shape.CenterX / millimeter - (piece.MinX + piece.Width / 2),
                     -shape.CenterY / millimeter - (piece.MinY + piece.Height / 2)));
