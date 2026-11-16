@@ -20,7 +20,9 @@ As referências funcionais do SISBolt e eCut e a sequência de trabalho estão e
 **Montagem → Dividir em partes (Slice)…**, com prévia por tabela ou dimensão máxima,
 sobreposição, cópia das medidas e divisão no documento (cada parte um PowerClip). O encaixe
 está em **Montagem → Encaixar peças…** (página ou rolo, pela caixa de cada peça ou pelo contorno
-real), com quantidade por peça, em várias áreas digitadas (retalhos) e busca do melhor encaixe. O Slice também divide pelas
+real), com quantidade por peça, em várias áreas digitadas (retalhos), busca do melhor encaixe e giro próprio
+por peça (**Montagem → Giro no encaixe**: mangas girando 90° e frentes só 180° no mesmo mapa, dentro do
+máximo que o tecido aceita). O Slice também divide pelas
 guias da página. A lista de retalhos vinda do Nexor continua planejada.
 
 ## Requisitos

@@ -5042,11 +5042,11 @@ esconde). **Não verificado no Corel** (`docs/mvp-smoke-test.md`, 4az) — em es
 `cdrSelection` e `ExportArea` omitido exporta só a seleção, com fundo transparente e sem margem (a imagem precisa
 coincidir com o contorno), e o tempo com arte pesada.
 
-## 84. Grupo de um objeto só no Corel 2025 (dev.117)
+## 84. Grupo de um objeto só no Corel 2026 (dev.117)
 
 Smoke 4aw passo 2 (dev.116, 2026-11-11): encaixe no rolo, "Agrupar por bloco", sem desenhar as áreas — a folha 2,
 com uma peça só, ficou solta (sem grupo e sem o nome "Bloco: Folha 2"); a folha 1 (4 peças) foi agrupada.
-Investigado por COM num documento de teste próprio (`smoke-groupalone.cdr`), CorelDRAW 2025 (v27):
+Investigado por COM num documento de teste próprio (`smoke-groupalone.cdr`), CorelDRAW 2026 (v27):
 
 - `Shape.Group()` de um objeto só → `E_FAIL` (sozinho, com outros selecionados e depois de outro grupo);
 - `ShapeRange.Group()` / `Selection().Group()` com um item → devolve o próprio objeto (tipo retângulo), sem grupo;
@@ -5066,7 +5066,7 @@ de novo, e "Criar grupo com item único" (`docs/mvp-smoke-test.md`).
 
 Smoke 4ax passo 1 (dev.117, 2026-11-11): encaixe no rolo, "Separar por camada" + "Agrupar por bloco" — o grupo
 "Bloco: Tactel — Folha 1" (só peças da camada Tactel) foi criado na camada Dry fit; a Tactel ficou vazia.
-Investigado por COM num documento de teste próprio (`smoke-grouplayer.cdr`), CorelDRAW 2025 (v27):
+Investigado por COM num documento de teste próprio (`smoke-grouplayer.cdr`), CorelDRAW 2026 (v27):
 
 - objetos fora da seleção: `ShapeRange.Group()` cria o grupo na camada deles, seja qual for a camada ativa;
 - objetos que fazem parte da seleção atual (o caso do encaixe, que trabalha sobre a seleção): os dois grupos —
@@ -5101,3 +5101,121 @@ Itens do inventário eCut "ordem/distância de blocos" e "legenda/nome" (`docs/r
 
 **Verificação:** compilação e testes automatizados (`NestBlockOptionsTests`, `NestingWindowTests`,
 `NestingProfileTests`) com fakes. **Não verificado no Corel**: smoke 4ba.
+
+## 87. Versão do CorelDRAW e integridade do pacote DEV (P0, 2026-11-16)
+
+**Matriz levantada na máquina de desenvolvimento** (registro do Windows, `FileVersion` do `CorelDRW.exe` e
+`Application.Version` por COM, só leitura):
+
+| Pasta | Produto (registro) | Versão | PX DEV instalado |
+|---|---|---|---|
+| `CorelDRAW Graphics Suite\27` | CorelDRAW Graphics Suite **2026** | 27.1.0.129 (em execução) | sim (`Addons\PXToolBoxDev`) |
+| `CorelDRAW Graphics Suite\25` | CorelDRAW Graphics Suite 2024 | 25.2.1.313 | não |
+| `CorelDRAW Graphics Suite\26` | — (só `Addons` de terceiros, sem `CorelDRW.exe`) | — | não |
+| `CorelDRAW Graphics Suite 2022` | — (pasta restante; não consta em Programas instalados) | — | não |
+
+Não há CorelDRAW v28 instalado; o PX DEV mira e foi testado no **v27 = CorelDRAW 2026** — alvo confirmado pelo
+usuário em 2026-11-16 (o "Corel 28" do roadmap mestre era engano). Comentários e seções
+84/85 que diziam "Corel 2025" estavam errados e foram corrigidos (o comportamento descrito foi observado no v27).
+Compatibilidade com outra versão não é presumida: exige trocar o alvo em todos os arquivos abaixo, compilar contra
+o `Corel.Interop.VGCore.dll` dela e repetir o smoke no Corel novo.
+
+**Onde a versão do Corel aparece** (todos precisam concordar): `CorelDrawInstallDir` em
+`PXToolBox.CorelHost.Dev.csproj` e `PXToolBox.Tests.csproj`; `MyCorelVersionSegment` em
+`installer/PXToolBoxDev.iss`; o caminho em `installer/InstallInfo.txt`; o ProgID `CorelDRAW.Application.27` em
+`CorelApplicationLocator`.
+
+**Verificação automática**, sem Corel:
+
+- `tests/PXToolBox.Tests/PackagingIntegrityTests.cs` (lê os arquivos do repositório; roda em todo
+  `dotnet test`, inclusive dentro do `build-release.ps1`):
+  - GUIDs do docker: o botão de alternância abre o docker certo, o docker contém o `wpfhost`, o menu "Janelas de
+    encaixe" recebe só o botão (nunca o `wpfhost` direto — seção 3); os três GUIDs do DEV e o `AppId` do
+    instalador estão fixados no teste, para que nenhuma troca passe sem análise de impacto;
+  - `hostedType` = `Addons\<pasta do instalador>\<AssemblyName>.dll,<RootNamespace>.ControlUI`, e o
+    `ControlUI` existe nesse namespace (C# e XAML);
+  - a mesma versão do Corel nos cinco lugares acima;
+  - `.addon`/XSLT copiados para a raiz do add-on; `Corel.Interop.*` com `Private=false`; recursos embutidos
+    (manual, notas da versão) existem.
+- `scripts/Test-Release.ps1` passou a conferir também `host-publish` (o que o instalador copia): DLLs e arquivos
+  de registro presentes, versão da `PXToolBoxDev.dll` = versão pedida, nenhuma `Corel.Interop.*.dll` no pacote,
+  `AppUI.xslt` apontando para a DLL do DEV.
+
+**Verificado:** os testes passam e **falham** quando o fonte é estragado de propósito (instalador com v28; docker
+apontando para o GUID errado — revertidos depois); `test-release` passa na dev.119 e na dev.50 e **falha** numa
+cópia da dev.119 sem `CorelDrw.addon` e com uma `Corel.Interop.VGCore.dll` (cópia em pasta temporária, `dist`
+intocado). **Não coberto:** o conteúdo do `.exe` do Inno Setup (não é desempacotado), instalar/desinstalar de
+verdade e o carregamento no Corel — continuam no smoke manual.
+
+## 88. Giro de cada peça no encaixe (dev.120)
+
+Roadmap mestre, item 2 ("Nesting com propriedades persistentes por objeto"). Decisões do usuário (2026-11-16):
+**0° = a peça como está desenhada**; **o tecido é o perfil salvo do encaixe** (tecidos não se misturam numa
+montagem; o perfil guarda o giro padrão e o máximo que o tecido aceita); a marcação por peça é feita por uma
+**ferramenta no painel**, como o Tamanho Padrão.
+
+- **Contrato na peça** (`NestRotationService`): `Shape.Properties`, nome `PXTOOLBOX_NEST_ROTATION`, ID 0, inteiro
+  = `ContourNester.Rotations` (0 não girar, 1 = 0°/180°, 2 = 90° em 90°). Sem entrada = herda; valor desconhecido ou
+  leitura que falha = herda (nunca um giro inventado). Nunca no nome do objeto; não toca em `KEEP_DESIGN_SIZE`,
+  `FREE_HAND_PROPS` nem em outras entradas. Vale para o objeto selecionado (grupo = peça), não para os filhos.
+  Conferido por COM num documento de teste (`probe-properties.ps1`, CorelDRAW 2026 v27): a entrada (Int32) sobrevive
+  a `Duplicate` e a salvar e reabrir, ao lado de `KEEP_DESIGN_SIZE`. `CopyToLayer` para outro documento é recusado
+  pelo Corel ("Objeto especificado é de outro documento"): cópia entre documentos só pela área de transferência —
+  **não verificada** (fica no smoke, para não mexer no clipboard do usuário).
+- **Precedência** (`NestRotations`): peça → padrão do tecido ("Girar as peças (sem giro próprio)"), sempre cortada
+  pelo máximo do tecido ("O tecido aceita no máximo"). Os giros são aninhados (só 0° ⊂ 0°/180° ⊂ 90° em 90°), então
+  a interseção é um mínimo e nunca fica vazia; não há caso "sem solução" a reportar como erro. `Resolve` preenche o
+  giro de cada item antes do cálculo e a janela lista no relatório as peças com giro próprio e as limitadas.
+- **Mapa misto**: `NestItem.Rotation`/`ContourPiece.Rotation` (null = giro do encaixe). `ContourNester` monta as
+  máscaras de cada peça com os ângulos dela, no mesmo cálculo; o canto de início (espelho) leva o giro junto — as
+  listas de ângulos continuam simétricas (θ ↔ 360 − θ). `RectangleNester` gira 90° só as peças com
+  `QuarterTurns`; 180° pela caixa não muda nada. `NestQuantities` copia o giro para as cópias.
+- **Perfil**: `rotationLimit` (padrão `QuarterTurns` = sem limite; perfis antigos ficam iguais).
+- **Painel**: Montagem › "Giro no encaixe": 4 botões de estado (ativo = todas as peças com aquela opção; borda =
+  parte), um passo de desfazer cada (`RunWithWorkspace`). 4 ferramentas novas no catálogo (90 no total) e no manual.
+- Fora desta entrega: ângulos livres (o motor só tem 0/90/180/270), indicação na prévia de quais peças têm giro
+  próprio (o relatório lista), perfis por tipo de peça e o tecido vindo do Nexor.
+
+**Achado (anterior a esta entrega, não corrigido):** com distância 0 entre as peças, `ContourNester.Verify` trata
+peças que só encostam como sobrepostas ("X e Y se sobrepõem") e a janela não deixa aplicar — acontece também sem
+giro próprio. O comentário de `Verify` diz que encostar conta como problema; falta decidir se distância 0 deve
+aceitar peças encostadas.
+
+**Verificação:** compilação; testes automatizados `NestRotationTests` (precedência, limite, mapa misto pela caixa e
+pelo contorno nos dois cantos, quantidades, gravação/remoção da propriedade sem tocar nas outras, estados do botão,
+valores desconhecidos, leitura no encaixe), `NestingWindowTests.OwnRotation_…` (giro próprio vence o padrão, o
+limite corta e o relatório avisa), `NestingProfileTests` (limite salvo, perfis antigos). Persistência ao salvar e
+reabrir: conferida por COM num documento de teste, fora do add-on. **Não verificado no Corel pelo add-on**: smoke 4bb.
+
+
+## 89. Rastreabilidade da build (dev.121)
+
+Etapa C1 de `docs/architecture-audit.md` (achados A1 e A2). O manifesto só tinha `commit`: a dev.120 registrou
+`8ad630b` mas foi gerada com alterações não commitadas, e o `ListForge.Core` — compilado do repositório irmão
+`..\ListForge` no estado em que estiver — não era registrado.
+
+- `Get-PxToolBoxSourceState` (`scripts/PxToolBoxVersioning.psm1`): commit (`git rev-parse HEAD`) e
+  `git status --porcelain` → `dirty`/`changes`. Nunca lança; pasta inexistente ou sem git devolve campos vazios.
+- `build-release` grava `sourceDirty`, `sourceChanges` e `listForge { commit, dirty, changes }` (sem caminho
+  local, porque o manifesto pode ser publicado) e **avisa, sem bloquear**, quando há alterações não commitadas:
+  build de teste é parte do fluxo normal. O caminho do ListForge é o padrão de `ListForgeRepoDir` no `.csproj`.
+- `test-release` exige os campos quando existem; manifestos até a dev.120 recebem só um aviso, para continuar
+  validáveis. Builds com alterações não commitadas aparecem como AVISO.
+- Testes: `Test-PxToolBoxVersioning.ps1`, seção 7 (repositório git temporário: inexistente, sem git, limpo,
+  alterado + arquivo novo).
+
+
+## 90. Conversão de unidade num lugar só (dev.122)
+
+Etapa C2 de `docs/architecture-audit.md` (achado A3). O `ControlUI.xaml.cs` tinha 20 chamadas
+`Application.ConvertUnits(…, cdrUnit.cdrMillimeter/cdrCentimeter, …)` repetidas (Régua, Moldes, Encaixe, Fatiar,
+Resetar ângulo) e o `CorelShapeAdapter.SetOutline` mais uma.
+
+- `host/…/Corel/CorelUnits.cs`: métodos de extensão de `Application` — `Millimeter()` / `Millimeter(document)`
+  (quanto vale 1 mm na unidade de trabalho), `FromMillimeters`, `FromCentimeters` (documento ativo) e
+  `ToMillimeters(value, document)`. **Mesma chamada e mesmos argumentos de antes** (inclusive `ActiveDocument.Unit`
+  × `document.Unit` em cada ponto): é só mudança de lugar, não de regra. Continua separado de
+  `CorelDocumentAdapter.ConvertFromInches` (Rulers.HUnits, Tamanho Padrão).
+- `CorelBoundaryTests`: falha se `ConvertUnits(` aparecer no host fora de `Corel\`.
+- **Limite honesto:** os métodos chamam o COM do Corel e não têm teste automatizado próprio (as interfaces do
+  interop não são falsificáveis de forma prática); a garantia é a revisão da troca 1:1, a compilação e o smoke 4bc.

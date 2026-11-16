@@ -357,10 +357,55 @@ function Get-PxToolBoxOlderVersionWarning {
     return $null
 }
 
+<#
+.SYNOPSIS
+    Commit e estado (alterações não commitadas) de um repositório git, para o manifesto da build.
+
+.DESCRIPTION
+    Sem isso, duas builds com o mesmo "commit" podiam ter código diferente: a dev.120 registrou
+    8ad630b mas foi gerada com alterações ainda não commitadas, e o ListForge.Core (repositório
+    irmão, compilado no estado em que estiver) não era registrado — ver docs/architecture-audit.md,
+    A1/A2. Nunca lança: pasta inexistente ou sem git devolve found/commit/dirty vazios, e quem chama
+    decide o que avisar.
+
+    dirty = qualquer entrada em "git status --porcelain" (arquivos alterados, novos não ignorados
+    ou removidos); changes = quantas.
+#>
+function Get-PxToolBoxSourceState {
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$Path
+    )
+
+    $state = [ordered]@{ found = $false; commit = $null; dirty = $null; changes = $null }
+    if (-not (Test-Path -LiteralPath $Path -PathType Container)) {
+        return $state
+    }
+    $state.found = $true
+
+    $commit = $null
+    try { $commit = & git -C $Path rev-parse HEAD 2>$null } catch { $commit = $null }
+    if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($commit)) {
+        return $state
+    }
+    $state.commit = "$commit".Trim()
+
+    $lines = $null
+    try { $lines = @(& git -C $Path status --porcelain 2>$null) } catch { $lines = $null }
+    if ($LASTEXITCODE -ne 0 -or $null -eq $lines) {
+        return $state
+    }
+    $lines = @($lines | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+    $state.changes = $lines.Count
+    $state.dirty = $lines.Count -gt 0
+    return $state
+}
+
 Export-ModuleMember -Function `
     ConvertFrom-PxVersionString, `
     Compare-PxVersion, `
     Get-PxToolBoxDistVersions, `
     Resolve-PxToolBoxLatestVersion, `
     Assert-PxToolBoxVersionOutputWritable, `
-    Get-PxToolBoxOlderVersionWarning
+    Get-PxToolBoxOlderVersionWarning, `
+    Get-PxToolBoxSourceState

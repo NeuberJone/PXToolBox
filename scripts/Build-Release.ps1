@@ -8,7 +8,8 @@
     - Restaura, compila e testa a solução.
     - Publica o host (PXToolBox.CorelHost.Dev) em Release.
     - Compila o instalador DEV com Inno Setup.
-    - Gera checksums SHA-256 e um manifesto com versão/canal/commit de origem.
+    - Gera checksums SHA-256 e um manifesto com versão/canal/commit de origem, se havia alterações
+      não commitadas e o commit/estado do ListForge usado.
     - NUNCA publica nem cria releases — isso é responsabilidade de create-github-release.ps1 e
       publish-r2-release.ps1, chamados manualmente depois.
 
@@ -104,6 +105,18 @@ if ($olderVersionWarning) {
     Write-Host ""
 }
 
+# Estado do código que entra nesta build — vai para o manifesto. Também só avisa (nunca bloqueia):
+# build de teste com alterações não commitadas, aqui ou no ListForge, é parte do fluxo normal.
+# O caminho do ListForge é o mesmo padrão de ListForgeRepoDir no .csproj do host (repositório irmão).
+$pxSource = Get-PxToolBoxSourceState -Path $repoRoot
+$listForgeSource = Get-PxToolBoxSourceState -Path (Join-Path (Split-Path -Parent $repoRoot) "ListForge")
+if ($pxSource.dirty) {
+    Write-Host "Atenção: a build inclui $($pxSource.changes) alteração(ões) não commitada(s) do PX Tool Box — o manifesto registra isso (sourceDirty)." -ForegroundColor Yellow
+}
+if ($listForgeSource.dirty) {
+    Write-Host "Atenção: o ListForge tem $($listForgeSource.changes) alteração(ões) não commitada(s) — o manifesto registra isso (listForge.dirty)." -ForegroundColor Yellow
+}
+
 $publishDir = Join-Path $versionDist "host-publish"
 $installerDir = Join-Path $versionDist "installer"
 New-Item -ItemType Directory -Path $publishDir, $installerDir -Force | Out-Null
@@ -179,6 +192,16 @@ $manifest = [ordered]@{
     channel   = $channelNormalized
     version   = $Version
     commit    = $commit
+    # true = o código desta build NÃO é exatamente o do commit acima (ver docs/architecture-audit.md, A1).
+    sourceDirty = $pxSource.dirty
+    sourceChanges = $pxSource.changes
+    # ListForge.Core é compilado do repositório irmão no estado em que estiver (A2). Sem caminho local:
+    # o manifesto pode ser publicado.
+    listForge = [ordered]@{
+        commit  = if ($listForgeSource.commit) { $listForgeSource.commit } else { "desconhecido" }
+        dirty   = $listForgeSource.dirty
+        changes = $listForgeSource.changes
+    }
     builtAtUtc = (Get-Date).ToUniversalTime().ToString("o")
     files     = $fileEntries
 }

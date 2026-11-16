@@ -1850,7 +1850,7 @@ Resultado (2026-11-11, documento criado por script — 5 retângulos de 40 × 30
 conferência por COM, só leitura): passo 2 com áreas (dev.116) — "Bloco: Folha 1" (retângulo + 4 peças) e
 "Bloco: Folha 2" (retângulo + 1 peça), lado a lado em X 0 e 102, sem sobreposição; Ctrl+Z uma vez devolve tudo.
 Passo 4 (dev.116) — **falhou**: a folha 2, de uma peça só, ficou solta (sem grupo, sem nome): `Shape.Group()` de um
-item dá `E_FAIL` no Corel 2025 (`docs/ARCHITECTURE.md`, 84). Corrigido na dev.117 e repetido: "Bloco: Folha 2" é
+item dá `E_FAIL` no Corel 2026 (`docs/ARCHITECTURE.md`, 84). Corrigido na dev.117 e repetido: "Bloco: Folha 2" é
 grupo com a P5; cada peça dentro da sua folha (canto ↘, margem 0, espaçamento 0,12); "2 blocos agrupados"; Ctrl+Z
 uma vez devolve tudo, sem sobra do auxiliar. Passos 3 e 5 não exercitados.
 
@@ -1921,6 +1921,41 @@ prévia, só tingido pelo azul translúcido das partes: a miniatura é transpare
 4. Um Ctrl+Z desfaz tudo (peças voltam, legendas e grupos somem).
 5. Repetir com "Separar por camada": a legenda de cada tecido fica na camada dele.
 
+### 4bb. Encaixe — giro de cada peça (dev.120)
+
+1. Documento com 4 peças: "Frente" e "Costas" (retângulos 40 × 60 cm), "Manga" (120 × 20 cm) e "Faixa" (120 × 20 cm).
+   Selecionar "Manga" → Montagem › "Girar 90° em 90°": o botão fica destacado; Ctrl+Z desfaz (botão volta) e
+   refazer. Selecionar "Faixa" → "Não girar (só 0°)". Selecionar as 4: "Herdar do tecido" e os outros dois botões
+   mostram só a borda (misto).
+2. Conferir em Diagnóstico › Inspecionar propriedades: "Manga" tem `PXTOOLBOX_NEST_ROTATION` = 2, "Faixa" = 0, e as
+   outras entradas da peça (se houver, ex.: Tamanho Padrão) continuam lá; nomes não mudaram.
+3. Salvar, fechar, reabrir: as marcações continuam (passo 2 de novo). Ctrl+D na "Manga": a cópia também tem 2.
+   Ctrl+C na "Manga" e Ctrl+V em outro documento: anotar se a cópia mantém a marcação.
+4. As 4 selecionadas → "Encaixar peças…" → "Rolo" de 100 cm, "Girar as peças (sem giro próprio)": "Só 180°", pelo
+   contorno: a Manga entra deitada (girada 90°), a Faixa fica em "Não couberam", Frente/Costas só 0° ou 180°; o
+   relatório tem a linha "Giro próprio: Manga (90° em 90°), Faixa (não girar)".
+5. "O tecido aceita no máximo": "0° e 180°" → recalcular: a Manga não cabe mais e o relatório diz "limitado: Manga".
+   Salvar um perfil com esse limite, mudar o limite e aplicar o perfil: o limite volta.
+6. Voltar para "sem limite", aplicar no Corel: peças no lugar, a Manga girada; um Ctrl+Z desfaz o encaixe inteiro e a
+   marcação continua nas peças.
+
+### 4bc. Medidas depois da conversão de unidade num lugar só (dev.122)
+
+Refatoração interna (C2 de `docs/architecture-audit.md`): nenhuma medida deve mudar. Usar um documento de teste com
+a régua em **centímetros** e, de preferência, repetir um passo com a régua em **polegadas**.
+
+1. Régua (fita métrica) horizontal e vertical numa peça de 50 × 30 cm: os números e o espaçamento das marcas batem
+   com a peça, como na dev.120; contorno da fita fino (0,2 mm) e marcas 0,1 mm.
+2. Moldes: "Duplicar" com distância (ex.: 10 mm) e "Distribuir" com e sem distância: o espaço entre as cópias é o
+   digitado. "Definir molde": margens da TAG (cm) e espessuras do contorno/laser iguais às da configuração.
+3. Encaixe pela caixa e pelo contorno, com margem/distância (ex.: 1 cm) e "Áreas": aplicar no Corel; as posições
+   batem com a prévia e a página/áreas têm as medidas do relatório.
+4. Fatiar: ler a arte (medidas em mm na janela iguais às da seleção), prévia da miniatura, guias e cortes
+   desenhados, aplicar com separação (ex.: 5 mm): pedaços com a separação digitada.
+5. "Resetar ângulo" numa peça levemente girada: volta para 0°, como antes.
+6. Um Ctrl+Z por operação, como antes.
+
+### 5. Registrar o resultado
 
 Depois de rodar este roteiro, atualize esta seção (ou abra uma issue) com:
 - O que funcionou exatamente como esperado.

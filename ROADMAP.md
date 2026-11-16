@@ -918,13 +918,26 @@ Não implementadas nesta entrega; apenas registradas na arquitetura (ver
    "Cortes (Slice)". Smoke test **aprovado** na dev.118 (4ay). Ver `docs/ARCHITECTURE.md`, 82.
    **`0.1.0-dev.116`**: Slice "Mostrar a arte em cores" (miniatura com cores na prévia). Smoke test **aprovado**
    na dev.118 (4az; arte pesada não medida). Ver `docs/ARCHITECTURE.md`, 83.
-   **`0.1.0-dev.117`**: correção — agrupar um objeto sozinho (`Shape.Group()` de um item dá `E_FAIL` no Corel 2025),
+   **`0.1.0-dev.117`**: correção — agrupar um objeto sozinho (`Shape.Group()` de um item dá `E_FAIL` no Corel 2026),
    achada no smoke 4aw (passo 1 aprovado na dev.116). Ver `docs/ARCHITECTURE.md`, 84. 4aw aprovado na dev.117
    (passos 1, 2 e desfazer).
    **`0.1.0-dev.118`**: correção — o grupo ia para a camada do último objeto selecionado (smoke 4ax). Ver
    `docs/ARCHITECTURE.md`, 85. 4ax aprovado na dev.118.
    **`0.1.0-dev.119`**: encaixe — distância entre os blocos digitada e legenda em cada bloco (nome, medidas e
    peças). Smoke test pendente (4ba). Ver `docs/ARCHITECTURE.md`, 86.
+   **P0 (2026-11-16, sem versão nova):** matriz de versões do CorelDRAW levantada (o alvo é o v27 = CorelDRAW 2026;
+   não há v28 instalado) e verificação automática da integridade do pacote — `PackagingIntegrityTests` (GUIDs,
+   caminho do add-on, mesma versão do Corel em todos os arquivos) e `test-release` conferindo o conteúdo
+   publicado. Ver `docs/ARCHITECTURE.md`, 87.
+   **`0.1.0-dev.120`**: giro de cada peça no encaixe — Montagem › "Giro no encaixe" grava o giro na peça
+   (`PXTOOLBOX_NEST_ROTATION`), peças com giros diferentes no mesmo mapa e "O tecido aceita no máximo" no perfil.
+   Smoke test pendente (4bb). Ver `docs/ARCHITECTURE.md`, 88.
+   **Auditoria de arquitetura (2026-11-16, sem versão nova):** mapa de dependências e plano C1–C5 em
+   `docs/architecture-audit.md`.
+   **`0.1.0-dev.121`**: rastreabilidade da build (C1) — o manifesto registra alterações não commitadas
+   (`sourceDirty`) e o commit/estado do ListForge; `test-release` confere. Ver `docs/ARCHITECTURE.md`, 89.
+   **`0.1.0-dev.122`**: conversão de unidade num lugar só (C2) — `Corel/CorelUnits` no lugar de 20 chamadas
+   repetidas no painel; teste de fronteira. Smoke test pendente (4bc). Ver `docs/ARCHITECTURE.md`, 90.
 2. **Nexor**: compartilhar contexto de pedido, navegar com o pedido carregado, comunicar
    resultados de execução (o Nexor continua validando as transições) — abrir o standalone (sem
    incorporar interface nem contexto de pedido) já está implementado desde a 18ª rodada acima.

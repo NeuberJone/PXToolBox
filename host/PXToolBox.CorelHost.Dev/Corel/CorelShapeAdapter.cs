@@ -114,7 +114,7 @@ namespace PXToolBoxDev.Corel
 
         public bool IsInsideGroup => Native.ParentGroup != null;
 
-        // No Corel 2025 (v27), Shape.Group() de um objeto só dá E_FAIL, e ShapeRange/Selection.Group() de um item
+        // No Corel 2026 (v27), Shape.Group() de um objeto só dá E_FAIL, e ShapeRange/Selection.Group() de um item
         // devolve o próprio objeto, sem grupo (conferido no Corel, 2026-11-11, smoke 4aw). Funciona: agrupar com um
         // auxiliar do mesmo tamanho e apagá-lo — fica um grupo com o original como único filho, no tamanho dele.
         public ICorelShape GroupAlone()
@@ -136,7 +136,7 @@ namespace PXToolBoxDev.Corel
             return new CorelShapeAdapter(group);
         }
 
-        // Quando os objetos fazem parte da seleção atual, o Corel 2025 cria o grupo na camada do último objeto
+        // Quando os objetos fazem parte da seleção atual, o Corel 2026 cria o grupo na camada do último objeto
         // selecionado, não na dos objetos agrupados (conferido no Corel, 2026-11-11, smoke 4ax: o bloco do Tactel foi
         // parar na camada Dry fit). Devolve o grupo à camada dos objetos.
         private static void KeepOnLayer(Shape group, Layer layer)
@@ -299,7 +299,7 @@ namespace PXToolBoxDev.Corel
             var app = Native.Application;
             var outlineNative = Native.Outline;
             outlineNative.Type = cdrOutlineType.cdrOutline;
-            outlineNative.Width = app.ConvertUnits(outline.WidthMillimeters, cdrUnit.cdrMillimeter, app.ActiveDocument.Unit);
+            outlineNative.Width = app.FromMillimeters(outline.WidthMillimeters);
             outlineNative.Color.RGBAssign(outline.Red, outline.Green, outline.Blue);
             if (outline.Dash == ShapeOutlineDash.Solid)
             {

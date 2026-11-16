@@ -85,6 +85,46 @@ if (Test-Path -LiteralPath $manifestPath) {
     Test-Required ($manifest.version -eq $Version) "Manifesto: versão coincide ($($manifest.version))"
     Test-Required ($manifest.channel -eq $channelNormalized) "Manifesto: canal coincide ($($manifest.channel))"
     Test-Required (-not [string]::IsNullOrWhiteSpace($manifest.commit)) "Manifesto: commit de origem registrado"
+    # Manifestos até a dev.120 não têm estes campos — avisa em vez de falhar, para que builds antigas
+    # preservadas continuem validáveis. Ver docs/architecture-audit.md, A1/A2.
+    if ($manifest.PSObject.Properties.Name -contains "sourceDirty") {
+        Test-Required ($manifest.sourceDirty -is [bool]) "Manifesto: estado do código registrado (sourceDirty = $($manifest.sourceDirty))"
+        Test-Required (-not [string]::IsNullOrWhiteSpace($manifest.listForge.commit) -and $manifest.listForge.commit -ne "desconhecido") "Manifesto: commit do ListForge registrado ($($manifest.listForge.commit))"
+        if ($manifest.sourceDirty) {
+            Write-Host "AVISO: esta build inclui $($manifest.sourceChanges) alteração(ões) não commitada(s) — o código não é exatamente o do commit $($manifest.commit)." -ForegroundColor Yellow
+        }
+        if ($manifest.listForge.dirty) {
+            Write-Host "AVISO: o ListForge usado tinha $($manifest.listForge.changes) alteração(ões) não commitada(s)." -ForegroundColor Yellow
+        }
+    }
+    else {
+        Write-Host "AVISO: manifesto anterior à dev.121 — não registra alterações não commitadas nem o ListForge usado." -ForegroundColor Yellow
+    }
+}
+
+# O que o instalador copia para Addons\PXToolBoxDev (build-release.ps1 publica em host-publish). A coerência
+# dos fontes (GUIDs, versão do Corel, instalador) é coberta por PackagingIntegrityTests — ver
+# docs/ARCHITECTURE.md, 87.
+Write-Host ""
+Write-Host "Verificando o conteúdo publicado do add-on (host-publish)" -ForegroundColor Cyan
+$publishDir = Join-Path $versionDist "host-publish"
+Test-Required (Test-Path -LiteralPath $publishDir) "Pasta host-publish presente"
+if (Test-Path -LiteralPath $publishDir) {
+    foreach ($required in "PXToolBoxDev.dll", "CorelDrw.addon", "AppUI.xslt", "UserUI.xslt", "PXToolBox.Core.dll", "PXToolBox.Outputs.dll", "ListForge.Core.dll") {
+        Test-Required (Test-Path -LiteralPath (Join-Path $publishDir $required)) "Publicado: $required"
+    }
+    $addonDll = Join-Path $publishDir "PXToolBoxDev.dll"
+    if (Test-Path -LiteralPath $addonDll) {
+        $dllVersion = (Get-Item -LiteralPath $addonDll).VersionInfo.ProductVersion
+        Test-Required ($dllVersion -eq $Version) "PXToolBoxDev.dll: versão coincide ($dllVersion)"
+    }
+    $interop = @(Get-ChildItem -LiteralPath $publishDir -Recurse -File -Filter "Corel.Interop.*.dll")
+    Test-Required ($interop.Count -eq 0) "Sem Corel.Interop.*.dll no pacote (são da instalação do CorelDRAW)"
+    $appUi = Join-Path $publishDir "AppUI.xslt"
+    if (Test-Path -LiteralPath $appUi) {
+        $hostedType = ([xml](Get-Content -LiteralPath $appUi -Raw -Encoding UTF8)).SelectSingleNode("//itemData[@type='wpfhost']").hostedType
+        Test-Required ($hostedType -eq "Addons\PXToolBoxDev\PXToolBoxDev.dll,PXToolBoxDev.ControlUI") "AppUI.xslt aponta para a DLL do DEV ($hostedType)"
+    }
 }
 
 Write-Host ""

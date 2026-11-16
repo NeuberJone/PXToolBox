@@ -190,6 +190,36 @@ try {
     Remove-Item -LiteralPath $repo2 -Recurse -Force -ErrorAction SilentlyContinue
 }
 
+# ---------------------------------------------------------------------------
+# 7. Estado do código para o manifesto (Get-PxToolBoxSourceState) — repositório git temporário.
+# ---------------------------------------------------------------------------
+Write-Host "--- Estado do código (commit / alterações não commitadas) ---" -ForegroundColor Cyan
+$repo3 = New-TempRepoRoot
+try {
+    $missing = Get-PxToolBoxSourceState -Path (Join-Path $repo3 "nao-existe")
+    Assert-True (-not $missing.found -and $null -eq $missing.commit -and $null -eq $missing.dirty) "Pasta inexistente: found=false, sem commit nem estado."
+
+    $noGit = Get-PxToolBoxSourceState -Path $repo3
+    Assert-True ($noGit.found -and $null -eq $noGit.commit -and $null -eq $noGit.dirty) "Pasta sem git: found=true, sem commit nem estado."
+
+    & git -C $repo3 init --quiet 2>$null | Out-Null
+    Set-Content -LiteralPath (Join-Path $repo3 "a.txt") -Value "a" -Encoding ASCII
+    & git -C $repo3 add a.txt 2>$null | Out-Null
+    & git -C $repo3 -c user.name=teste -c user.email=teste@example.invalid -c commit.gpgsign=false commit --quiet -m inicial 2>$null | Out-Null
+
+    $clean = Get-PxToolBoxSourceState -Path $repo3
+    Assert-True ($clean.commit -match '^[0-9a-f]{40}$') "Repositório commitado: commit de 40 hexadecimais ($($clean.commit))."
+    Assert-True ($clean.dirty -eq $false -and $clean.changes -eq 0) "Repositório sem alterações: dirty=false, changes=0."
+
+    Set-Content -LiteralPath (Join-Path $repo3 "a.txt") -Value "b" -Encoding ASCII
+    Set-Content -LiteralPath (Join-Path $repo3 "novo.txt") -Value "n" -Encoding ASCII
+    $dirty = Get-PxToolBoxSourceState -Path $repo3
+    Assert-True ($dirty.dirty -eq $true -and $dirty.changes -eq 2) "Arquivo alterado + arquivo novo: dirty=true, changes=2 (veio $($dirty.changes))."
+    Assert-True ($dirty.commit -eq $clean.commit) "Alteração não commitada não muda o commit registrado."
+} finally {
+    Remove-Item -LiteralPath $repo3 -Recurse -Force -ErrorAction SilentlyContinue
+}
+
 Write-Host ""
 if ($failures.Count -gt 0) {
     Write-Host "RESULTADO: $passCount passou(ram), $($failures.Count) falhou(aram)." -ForegroundColor Red

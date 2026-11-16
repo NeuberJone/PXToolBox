@@ -47,7 +47,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\test-release.ps1 -Version 
 ```
 
 Confere presença dos artefatos obrigatórios, integridade dos checksums, coerência do
-manifesto e ausência de termos sensíveis nos arquivos de texto do pacote. Falha (código de
+manifesto, conteúdo publicado do add-on (`host-publish`: DLLs, `.addon`/XSLT, versão da
+`PXToolBoxDev.dll`, nenhuma `Corel.Interop.*.dll`) e ausência de termos sensíveis nos arquivos de
+texto do pacote. Falha (código de
 saída ≠ 0) se qualquer coisa estiver ausente ou inconsistente. **Isto é validação de pacote,
 não smoke test real no Corel** — ver `docs/mvp-smoke-test.md`.
 

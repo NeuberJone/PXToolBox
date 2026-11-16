@@ -9,7 +9,7 @@
 
 | Ordem | Prioridade | Entrega | Condição de saída |
 |---|---|---|---|
-| 0 | P0 | Congelar baseline, compatibilidade Corel 28, testes e smoke | Build/instalador íntegros; fluxos críticos e Undo aprovados |
+| 0 | P0 | Congelar baseline, compatibilidade CorelDRAW 2026 (v27), testes e smoke | Build/instalador íntegros; fluxos críticos e Undo aprovados |
 | 1 | P0 | Consolidar Nesting e Slice existentes | Prévia e aplicação corretas em casos reais, sem regressão |
 | 2 | P1 | Rotação persistente por objeto e montagem mista | Objetos 0°, 180° e 90° no mesmo mapa; herança e persistência comprovadas |
 | 3 | P1 | Arquitetura modular incremental | Dependências mapeadas, extrações justificadas, build e testes preservados |
@@ -26,11 +26,11 @@
 - [x] Núcleo Core/Outputs desacoplado de COM e host WPF/COM DEV documentados.
 - [x] Instalador DEV e scripts de build/release/Stream Deck documentados.
 - [x] Ferramentas de Saídas migradas e infraestrutura de testes automatizados documentadas.
-- [~] Verificar matriz de compatibilidade CorelDRAW (documentos ainda mencionam v27; ambiente informado pelo usuário é v28). Não inferir versão pelo número 9 de APIs/registro.
-- [~] Executar build limpo, testes net8/net48, pacote DEV, instalação, inicialização e regressão no CorelDRAW 28.
+- [x] Verificar matriz de compatibilidade CorelDRAW. **Levantada em 2026-11-16** (registro, `CorelDRW.exe` e `Application.Version`): o Corel em uso é o **CorelDRAW Graphics Suite 2026 = v27.1.0.129**, alvo de todo o código, instalador e testes; também há o 2024 (v25) instalado, sem o PX. O "v28" citado antes neste plano era engano — **o alvo confirmado pelo usuário é o v27**. Ver `docs/ARCHITECTURE.md`, 87.
+- [~] Executar build limpo, testes net8/net48, pacote DEV, instalação, inicialização e regressão no CorelDRAW 2026 (v27).
 - [~] Revisar travamentos intermitentes net48, repaint/Optimization de dockers e erros de COM.
 - [~] Completar smoke tests reais de Saídas, Moldes, Grids, propriedades, ListForge, Nesting e Slice; registrar evidência por versão.
-- [ ] Automatizar validação de referências, caminhos relativos, GUIDs, dependências do host e artefatos do instalador.
+- [~] Automatizar validação de referências, caminhos relativos, GUIDs, dependências do host e artefatos do instalador — `PackagingIntegrityTests` (fontes) e `test-release` (conteúdo publicado) desde 2026-11-16; manifesto com código não commitado e versão do ListForge desde a dev.121; falta inspecionar o `.exe` e instalar/desinstalar automaticamente. Ver `docs/ARCHITECTURE.md`, 87.
 - [ ] Estabelecer backup/rollback, Undo seguro e arquivos de teste representativos antes de refatorações estruturais.
 
 **Gate:** nenhuma refatoração grande antes de existir baseline reproduzível.
@@ -58,24 +58,26 @@
 
 ## 2 — P1: Nesting com propriedades persistentes por objeto
 
-- [ ] Com objetos selecionados, definir **Herdar do tecido**, **Fixo 0°**, **0°/180°**, **0°/90°/180°/270°**; ângulos personalizados somente se o solver suportar.
-- [ ] Aplicar a múltiplos objetos; consultar seleção com valores mistos; remover override para restaurar herança.
-- [ ] Gravar em propriedades persistentes **namespaced** do objeto, reutilizando infraestrutura de Tamanho Padrão e Mão Livre, sem sobrescrever metadados SISBolt.
-- [ ] Manter Tamanho Padrão, Mão Livre e rotação independentes e simultâneos.
-- [ ] Regra: **override do objeto → padrão do tecido → padrão geral**, com **restrições físicas obrigatórias do tecido** aplicadas por interseção; conjunto vazio gera erro.
-- [ ] Definir referencial dos ângulos (orientação original vs direção do tecido); rotação **não** implica espelhamento.
-- [ ] Processar **todas as peças no mesmo mapa**: frentes/costas 0°/180°, mangas/golas 0°/90°/180°/270°, faixas 0°, com quantidades e grupos.
-- [ ] Preservar metadados ao salvar/reabrir e testar copiar/colar entre arquivos no CorelDRAW 28.
+> **dev.120 (2026-11-16)** — implementado e testado automaticamente; **smoke no Corel pendente (4bb)**. Ver `docs/ARCHITECTURE.md`, 88.
+
+- [~] Com objetos selecionados, definir **Herdar do tecido**, **Fixo 0°**, **0°/180°**, **0°/90°/180°/270°** — Montagem › "Giro no encaixe". Ângulos personalizados: não (o motor só tem 0/90/180/270).
+- [~] Aplicar a múltiplos objetos; consultar seleção com valores mistos (botão ativo/borda); "Herdar do tecido" remove o override.
+- [~] Gravar em propriedade persistente **namespaced** (`PXTOOLBOX_NEST_ROTATION`), pela mesma infraestrutura do Tamanho Padrão, sem tocar nas outras entradas (teste automatizado).
+- [~] Manter Tamanho Padrão, Mão Livre e rotação independentes e simultâneos (teste automatizado; Corel: sonda COM).
+- [~] Regra: **peça → padrão do tecido**, sempre cortada pelo **máximo que o tecido aceita**. Decisão do usuário: o tecido é o perfil salvo do encaixe (tecidos não se misturam), então o "padrão geral" são os campos da janela. Os giros são aninhados: a interseção nunca fica vazia.
+- [x] Referencial dos ângulos: **0° = a peça como está desenhada** (decisão do usuário, 2026-11-16); girar nunca espelha.
+- [~] Processar **todas as peças no mesmo mapa** com giros diferentes, quantidades e grupos (testes pela caixa e pelo contorno).
+- [~] Preservar metadados ao salvar/reabrir: **conferido por COM** num documento de teste (Duplicate e salvar/reabrir). Copiar/colar entre arquivos: **não verificado** (smoke 4bb).
 - [ ] Adicionar perfis opcionais por tipo de peça, **sem depender do nome** para inferir propriedades.
-- [ ] Exibir indicação não imprimível da configuração e orientação escolhida na prévia.
-- [ ] Testar combinações válidas/inválidas, restrições de trama/sentido da estampa, casos sem solução, Undo e cancelamento.
+- [ ] Exibir indicação não imprimível da configuração e orientação escolhida na prévia (hoje: o relatório lista as peças com giro próprio e as limitadas; giradas aparecem em laranja).
+- [~] Testar combinações válidas/inválidas e limite do tecido (automatizado); Undo e cancelamento no Corel: smoke 4bb.
 
 **Gate:** uma montagem mista real otimizada corretamente, sem orientação proibida, com metadados preservados.
 
 ## 3 — P1: arquitetura e organização do repositório
 
-- [ ] Fazer **auditoria somente leitura** de soluções/projetos, referências, COM, WPF, net48/net8, testes, scripts, instalador, ListForge e Nexor.
-- [ ] Produzir mapa de dependências atual × proposto e plano de migração com riscos e rollback.
+- [x] Fazer **auditoria somente leitura** de soluções/projetos, referências, COM, WPF, net48/net8, testes, scripts, instalador, ListForge e Nexor — [architecture-audit.md](architecture-audit.md) (2026-11-16).
+- [~] Produzir mapa de dependências atual × proposto e plano de migração com riscos e rollback — plano C1–C5 em [architecture-audit.md](architecture-audit.md), aguardando aprovação.
 - [ ] Reorganizar **primeiro** documentação e arquivos auxiliares; **depois** projetos, em mudanças pequenas.
 - [ ] Separar motores puros de adaptadores Corel quando o acoplamento real justificar a extração.
 - [ ] Não criar projetos/repositórios vazios para simular arquitetura; evitar dependências circulares e duplicação de regras.
@@ -184,6 +186,6 @@
 
 ## Próximas três entregas executáveis
 
-**Entrega A — Estabilização:** auditar Corel 28, fechar smoke de dev.119, regressão Nesting/Slice, build/testes/instalador.  
+**Entrega A — Estabilização:** auditar CorelDRAW 2026 (v27) — feito em 2026-11-16, fechar smoke de dev.119, regressão Nesting/Slice, build/testes/instalador.  
 **Entrega B — Rotação por objeto:** metadados persistentes, herança do tecido, montagem mista e testes reais.  
 **Entrega C — Modularização segura:** mapa de dependências, plano de migração e primeira extração pequena somente após aprovação.

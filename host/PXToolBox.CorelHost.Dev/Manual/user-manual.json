@@ -117,7 +117,7 @@
         "Em “Começar pelo canto”, escolha onde as peças se juntam: superior esquerdo (padrão), superior direito, inferior esquerdo ou inferior direito. Em várias áreas, vale para cada área. No rolo de comprimento livre, só os cantos de cima; com altura de folha, qualquer canto (vale para cada folha).",
         "Para repetir peças, marque “Quantidade por peça” (desligado, cada peça entra uma vez e a lista nem aparece — melhor com centenas de peças) e diga quantas vezes cada peça entra (ex.: 3 frentes, 6 mangas); “Em todas” põe o mesmo número em todas. 0 deixa a peça de fora.",
         "Escolha o encaixe: “Pela caixa” (a prévia acompanha os campos) ou “Pelo contorno real” (clique em “Calcular encaixe”; o cálculo roda sem travar o Corel e “Cancelar cálculo” interrompe; a “Precisão do contorno” em mm é o tamanho do quadradinho usado no cálculo — menor é mais justo e mais lento).",
-        "Escolha o giro: “Não girar” (padrão), “Só 180°” (só pelo contorno; mantém a direção do tecido) ou “90°, 180° e 270°” (muda a direção da arte e do tecido).",
+        "Escolha o giro do tecido: em “Girar as peças (sem giro próprio)”, “Não girar” (padrão), “Só 180°” (só pelo contorno; mantém a direção do tecido) ou “90°, 180° e 270°” (muda a direção da arte e do tecido); em “O tecido aceita no máximo”, o limite que vale para todas as peças, inclusive as marcadas no painel com “Giro no encaixe” (padrão: sem limite).",
         "Se quiser, marque “Procurar o melhor encaixe”: o PX tenta várias ordens de peças e fica com a que encaixa mais peças no menor comprimento. “Tempo máximo (s)” limita a busca.",
         "Para guardar os campos atuais, digite um nome ao lado de “Salvar” e clique em “Salvar” (mesmo nome atualiza o perfil; “Excluir” apaga o perfil com o nome digitado).",
         "Confira a prévia (peças giradas em laranja), o comprimento usado e o aproveitamento. “Copiar relatório” copia a posição de cada peça.",
@@ -140,7 +140,61 @@
         "Comparar com o original (página ou rolo): o relatório mostra a caixa que as peças ocupam hoje e a que ocupam no encaixe, com o aproveitamento de cada uma (soma das caixas das peças ÷ caixa ocupada — a mesma conta dos dois lados, sem margem). Só aparece quando cada peça entra uma vez e todas cabem; em várias áreas, não. Mostrar o original não recalcula nada.",
         "Rolo em folhas: com “Altura da folha” preenchida, o rolo é dividido em folhas de largura × altura, uma embaixo da outra e sem espaço entre elas (com “Agrupar por bloco, lado a lado”: lado a lado, com 2 cm entre elas). Cada folha recebe a margem e o canto de início; o relatório diz quantas folhas e o comprimento total, e mostra o aproveitamento de cada uma. “Desenhar as áreas no Corel” desenha o contorno de cada folha. Uma peça que não cabe numa folha vazia fica em “Não couberam”. A prévia do rolo sempre fica em pé (o rolo desce).",
         "Pelo contorno, o PX calcula com duas regras de posição — a posição mais alta possível e “fileiras alinhadas” (a mais à esquerda entre as quase tão altas) — e fica com a que encaixa mais peças no menor comprimento. A segunda evita fileiras alternando 2 e 1 peça quando as peças têm topo e base curvos. O cálculo leva um pouco mais de tempo.",
-        "Quando nenhuma peça cabe, a mensagem diz o tamanho da área e o da maior peça; na página atual, sugere “Rolo” ou “Várias áreas”."
+        "Quando nenhuma peça cabe, a mensagem diz o tamanho da área e o da maior peça; na página atual, sugere “Rolo” ou “Várias áreas”.",
+        "Giro próprio (“Giro no encaixe” no painel): cada peça marcada usa o giro dela, no mesmo cálculo das outras — frentes herdando 0° e 180° do tecido, mangas girando 90° e uma faixa sem girar, tudo no mesmo mapa. Nunca passa do “O tecido aceita no máximo”: o relatório lista as peças com giro próprio e avisa quais o tecido limitou. 0° é sempre a peça como está desenhada; girar nunca espelha. Pela caixa, só o giro de 90° muda alguma coisa (180° deixa a mesma caixa). O perfil guarda os dois campos de giro; perfis antigos ficam sem limite."
+      ]
+    },
+    {
+      "id": "assembly.nest-rotation.inherit",
+      "purpose": "Tira o giro próprio das peças selecionadas: no “Encaixar peças”, elas voltam a usar o giro do tecido (o perfil do encaixe).",
+      "steps": [
+        "Selecione as peças (cada objeto ou grupo selecionado é uma peça).",
+        "Clique em “Herdar do tecido”, em Montagem › Giro no encaixe."
+      ],
+      "notes": [
+        "O botão fica destacado quando nenhuma peça selecionada tem giro próprio; só a borda, quando parte delas tem.",
+        "Remove só a marcação do PX (PXTOOLBOX_NEST_ROTATION): nome, tamanho, posição e as outras marcações (Tamanho Padrão, Mão Livre…) não mudam.",
+        "Desfazível com Ctrl+Z."
+      ]
+    },
+    {
+      "id": "assembly.nest-rotation.fixed",
+      "purpose": "Marca as peças selecionadas para nunca girarem no “Encaixar peças” — por exemplo, faixas ou peças com estampa de um sentido só.",
+      "steps": [
+        "Selecione as peças.",
+        "Clique em “Não girar (só 0°)”, em Montagem › Giro no encaixe."
+      ],
+      "notes": [
+        "0° é a peça como está desenhada no documento.",
+        "A marcação fica gravada na peça: vale até ser trocada, sobrevive a salvar e reabrir o arquivo e vai junto quando a peça é duplicada (Ctrl+D).",
+        "O botão fica destacado quando todas as peças selecionadas têm esta opção; só a borda, quando parte delas tem.",
+        "Não muda nome, tamanho, posição nem as outras marcações (Tamanho Padrão, Mão Livre…). Desfazível com Ctrl+Z."
+      ]
+    },
+    {
+      "id": "assembly.nest-rotation.half-turn",
+      "purpose": "Deixa as peças selecionadas virarem de cabeça para baixo (0° e 180°) no “Encaixar peças”, sem mudar a direção do tecido.",
+      "steps": [
+        "Selecione as peças.",
+        "Clique em “Girar 0° e 180°”, em Montagem › Giro no encaixe."
+      ],
+      "notes": [
+        "Só faz diferença no encaixe pelo contorno: pela caixa, girar 180° deixa a mesma caixa.",
+        "Se o tecido aceita no máximo “Não girar”, a peça não gira — o relatório do encaixe avisa.",
+        "A marcação fica gravada na peça (salvar e reabrir, Ctrl+D). Não muda nome, tamanho, posição nem as outras marcações (Tamanho Padrão, Mão Livre…). Desfazível com Ctrl+Z."
+      ]
+    },
+    {
+      "id": "assembly.nest-rotation.quarter-turns",
+      "purpose": "Deixa as peças selecionadas girarem 90°, 180° e 270° no “Encaixar peças” — por exemplo, mangas e golas num tecido em que as frentes só viram 180°.",
+      "steps": [
+        "Selecione as peças.",
+        "Clique em “Girar 90° em 90°”, em Montagem › Giro no encaixe."
+      ],
+      "notes": [
+        "Girar 90° muda a direção da arte e do tecido na peça. Se o tecido aceita no máximo “0° e 180°” ou “Não girar”, a peça fica nesse limite — o relatório do encaixe avisa.",
+        "A marcação fica gravada na peça (salvar e reabrir, Ctrl+D). Copiar para outro documento ainda não foi conferido no Corel.",
+        "Não muda nome, tamanho, posição nem as outras marcações (Tamanho Padrão, Mão Livre…). Desfazível com Ctrl+Z."
       ]
     },
     {

@@ -26,9 +26,11 @@
 - [ ] Classify findings as **blocking error**, **warning** or **information**; do not block for warnings by default.
 - [ ] Support configurable validation profiles and explicit operator review.
 - [ ] Provide a preview/report with object references, explanation and suggested correction.
-- [ ] Add automated core tests and real CorelDRAW 28 acceptance cases.
+- [ ] Add automated core tests and real CorelDRAW 2026 (v27) acceptance cases.
 
 ## 4. Nesting — per-object persistent rotation and mixed layouts (HIGH PRIORITY)
+
+> **Status 2026-11-16 (dev.120):** implemented with automated tests; real-Corel acceptance pending (smoke 4bb), so the items below stay unchecked. User decisions: 0° = the piece as drawn; the fabric is the saved nesting profile (default rotation + hard limit); per-piece marking from a panel tool. Custom angles, preview indicator and per-piece-type presets are not implemented. See `ARCHITECTURE.md`, 88.
 
 ### User interaction
 
@@ -46,7 +48,7 @@
 
 - [ ] Reuse the existing object metadata/property service used for **Standard Size** and **Freehand**, with **namespaced PX-owned keys**, without overwriting SISBolt or unrelated metadata.
 - [ ] Keep object rotation metadata independent of Standard Size, Freehand and other object flags.
-- [ ] Persist after save/reopen and test copy/paste across documents in real CorelDRAW 28; do not assume COM metadata survives copying.
+- [ ] Persist after save/reopen and test copy/paste across documents in real CorelDRAW 2026 (v27); do not assume COM metadata survives copying.
 - [ ] Use precedence: **object override → selected fabric default → global Nesting default**.
 - [ ] Model **hard fabric/print constraints** separately from preferences. Effective angles = requested angles intersect hard allowed angles. If empty, show a validation error rather than silently changing rules.
 - [ ] Clarify whether angle values are **absolute relative to original object orientation** or relative to the fabric grain; document the convention and test it.
@@ -102,7 +104,7 @@
 
 ## 9. Suggested order and acceptance gates
 
-1. **P0:** CorelDRAW 28 compatibility; real-world Nesting/Slice smoke tests; protect existing user data and Undo.
+1. **P0:** CorelDRAW 2026 (v27) compatibility; real-world Nesting/Slice smoke tests; protect existing user data and Undo.
 2. **P1:** Persisted per-object rotation + mixed packing, with fabric hard constraints and tests.
 3. **P1:** Versioned production contracts, PX Validator MVP and assembly workflow consolidation.
 4. **P1:** Nexor fabric/scrap adapter and measured feedback loop.

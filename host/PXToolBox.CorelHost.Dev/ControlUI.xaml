@@ -553,6 +553,25 @@
                             ToolTip="Arruma as peças selecionadas (cada objeto ou grupo) na página ou num rolo de largura fixa, sem sobrepor: pela caixa (rápido) ou pelo contorno real (aproveita recortes e furos). Margem e distância em cm, giro opcional. Mostra a prévia com o aproveitamento e, ao confirmar, move as peças. Ctrl+Z desfaz.">
                         <TextBlock Text="Encaixar peças…" TextWrapping="Wrap" />
                     </Button>
+                    <!-- Giro de cada peça no encaixe (NestRotationService): o botão da opção que a seleção tem fica
+                         ativo; misto = só parte das peças. Cada clique é um Ctrl+Z. -->
+                    <TextBlock Text="Giro no encaixe (peças selecionadas):" Style="{StaticResource Px.SectionLabel}" TextWrapping="Wrap" />
+                    <Button x:Name="NestRotationInheritButton" Click="OnNestRotationInherit" AutomationProperties.AutomationId="assembly.nest-rotation.inherit"
+                            Style="{StaticResource Px.StateButton}">
+                        <TextBlock Text="Herdar do tecido" TextWrapping="Wrap" />
+                    </Button>
+                    <Button x:Name="NestRotationFixedButton" Click="OnNestRotationFixed" AutomationProperties.AutomationId="assembly.nest-rotation.fixed"
+                            Style="{StaticResource Px.StateButton}">
+                        <TextBlock Text="Não girar (só 0°)" TextWrapping="Wrap" />
+                    </Button>
+                    <Button x:Name="NestRotationHalfTurnButton" Click="OnNestRotationHalfTurn" AutomationProperties.AutomationId="assembly.nest-rotation.half-turn"
+                            Style="{StaticResource Px.StateButton}">
+                        <TextBlock Text="Girar 0° e 180°" TextWrapping="Wrap" />
+                    </Button>
+                    <Button x:Name="NestRotationQuarterTurnsButton" Click="OnNestRotationQuarterTurns" AutomationProperties.AutomationId="assembly.nest-rotation.quarter-turns"
+                            Style="{StaticResource Px.StateButton}">
+                        <TextBlock Text="Girar 90° em 90°" TextWrapping="Wrap" />
+                    </Button>
                     <Button Click="OnResetRotation" AutomationProperties.AutomationId="grid.sisbolt.reset-rotation"
                             ToolTip="Deixa cada objeto selecionado com rotação 0° sem mudar a aparência. Retângulo e elipse girados viram curva; grupo girado é refeito com os mesmos objetos, na mesma ordem. Nome e marcações (Tamanho Padrão, Esticar…) são mantidos. Texto e bitmap não são alterados. Se a geometria não ficar igual, o objeto volta a ser como era. Desfazível com Ctrl+Z.">
                         <TextBlock Text="Resetar ângulo" TextWrapping="Wrap" />

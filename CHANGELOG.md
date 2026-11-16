@@ -12,6 +12,8 @@ Tudo num lugar só, da mais nova para a mais antiga. Gerado a partir de:
 
 | Versão | Roteiro | O quê |
 |---|---|---|
+| dev.122 | 4bc | Interno: as conversões de medida (mm/cm para a unidade do documento) da Régua, Moldes, Encaixe, Fatiar e Resetar ângulo passaram para um… |
+| dev.120 | 4bb | Montagem › Giro no encaixe: marque as peças selecionadas com “Herdar do tecido”, “Não girar (só 0°)”, “Girar 0° e 180°” ou “Girar 90° em… |
 | dev.119 | 4ba | Encaixe: “Distância entre os blocos (cm)” — o espaço entre as áreas, as folhas lado a lado e os blocos de cada camada, antes fixo em 2 cm… |
 | dev.112 | 4av | Encaixar peças: a janela abre com as opções da última vez (área, medidas, canto, encaixe, giro e busca). |
 | dev.111 | 4au | Encaixar peças → rolo em folhas: além da largura, a “Altura da folha”; quando uma folha enche, o encaixe continua numa nova folha logo ab… |
@@ -74,6 +76,36 @@ Tudo num lugar só, da mais nova para a mais antiga. Gerado a partir de:
 
 ## Versões
 
+### 0.1.0-dev.122
+
+**Alterado**
+
+- Interno: as conversões de medida (mm/cm para a unidade do documento) da Régua, Moldes, Encaixe, Fatiar e Resetar ângulo passaram para um lugar só. Nada muda no resultado — se alguma medida sair diferente da versão anterior, é defeito.
+
+_Teste no Corel: 4bc — pendente. Detalhes: ARCHITECTURE §90._
+
+### 0.1.0-dev.121
+
+**Alterado**
+
+- Geração de versões: o registro de cada versão (release-manifest.json) agora diz se havia alterações não commitadas e qual versão do ListForge foi junto; a validação do pacote confere esses campos.
+
+_Teste no Corel: ver ROADMAP. Detalhes: ARCHITECTURE §89._
+
+### 0.1.0-dev.120
+
+**Implementado**
+
+- Montagem › Giro no encaixe: marque as peças selecionadas com “Herdar do tecido”, “Não girar (só 0°)”, “Girar 0° e 180°” ou “Girar 90° em 90°”. A marcação fica gravada na peça (sobrevive a salvar e reabrir e a Ctrl+D) e o botão mostra a opção da seleção.
+- Encaixe: peças com giros diferentes no mesmo cálculo — por exemplo frentes 0° e 180°, mangas 90° em 90° e uma faixa sem girar, no mesmo mapa.
+- Encaixe: “O tecido aceita no máximo” (não girar, 0° e 180°, ou sem limite), salvo no perfil — vale para todas as peças, inclusive as marcadas; o relatório lista as peças com giro próprio e avisa quais o tecido limitou.
+
+**Alterado**
+
+- Encaixe: “Girar as peças” passou a ser o giro das peças sem giro próprio.
+
+_Teste no Corel: 4bb — pendente. Detalhes: ARCHITECTURE §88._
+
 ### 0.1.0-dev.119
 
 **Implementado**
@@ -81,7 +113,7 @@ Tudo num lugar só, da mais nova para a mais antiga. Gerado a partir de:
 - Encaixe: “Distância entre os blocos (cm)” — o espaço entre as áreas, as folhas lado a lado e os blocos de cada camada, antes fixo em 2 cm, agora é digitado (e salvo no perfil).
 - Encaixe: “Legenda em cada bloco (nome, medidas e peças)”, com “Agrupar por bloco” — um texto acima de cada bloco, dentro do grupo, como “Tactel — Folha 1 · 160 × 300 cm · 12 peça(s)”.
 
-_Teste no Corel: 4ba — pendente. Detalhes: ARCHITECTURE §86._
+_Teste no Corel: 4ba — pendente. Detalhes: ARCHITECTURE §86, §87._
 
 ### 0.1.0-dev.118
 

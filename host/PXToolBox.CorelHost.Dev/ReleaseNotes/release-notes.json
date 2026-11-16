@@ -607,5 +607,33 @@
     ],
     "changed": [],
     "removed": []
+  },
+  {
+    "version": "0.1.0-dev.120",
+    "implemented": [
+      "Montagem › Giro no encaixe: marque as peças selecionadas com “Herdar do tecido”, “Não girar (só 0°)”, “Girar 0° e 180°” ou “Girar 90° em 90°”. A marcação fica gravada na peça (sobrevive a salvar e reabrir e a Ctrl+D) e o botão mostra a opção da seleção.",
+      "Encaixe: peças com giros diferentes no mesmo cálculo — por exemplo frentes 0° e 180°, mangas 90° em 90° e uma faixa sem girar, no mesmo mapa.",
+      "Encaixe: “O tecido aceita no máximo” (não girar, 0° e 180°, ou sem limite), salvo no perfil — vale para todas as peças, inclusive as marcadas; o relatório lista as peças com giro próprio e avisa quais o tecido limitou."
+    ],
+    "changed": [
+      "Encaixe: “Girar as peças” passou a ser o giro das peças sem giro próprio."
+    ],
+    "removed": []
+  },
+  {
+    "version": "0.1.0-dev.121",
+    "implemented": [],
+    "changed": [
+      "Geração de versões: o registro de cada versão (release-manifest.json) agora diz se havia alterações não commitadas e qual versão do ListForge foi junto; a validação do pacote confere esses campos."
+    ],
+    "removed": []
+  },
+  {
+    "version": "0.1.0-dev.122",
+    "implemented": [],
+    "changed": [
+      "Interno: as conversões de medida (mm/cm para a unidade do documento) da Régua, Moldes, Encaixe, Fatiar e Resetar ângulo passaram para um lugar só. Nada muda no resultado — se alguma medida sair diferente da versão anterior, é defeito."
+    ],
+    "removed": []
   }
 ]
