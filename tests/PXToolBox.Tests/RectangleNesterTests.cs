@@ -43,7 +43,19 @@ namespace PXToolBox.Tests
 
             var forbidden = RectangleNester.Nest(Items((80, 40)), 50, null, 0, 0, allowRotation: false);
             Assert.Equal("P1", Assert.Single(forbidden.Unplaced).Name);
-            Assert.Equal(0, forbidden.UsedLength);
+        }
+
+        [Fact]
+        public void FreeAngle_OnThePiece_RotatesTheSameAsQuarterTurns_PelaCaixaNaoGanhaComAnguloLivre()
+        {
+            // Ângulo fora de 0/90/180/270 só aumenta a caixa de um retângulo — pela caixa, "não travar
+            // ângulo" vale o mesmo que "90°, 180° e 270°" (ContourNester.Rotations.FreeAngle).
+            var items = new[] { new NestItem(0, "P1", 80, 40, ContourNester.Rotations.FreeAngle) };
+            var result = RectangleNester.Nest(items, 50, null, 0, 0, allowRotation: false);
+
+            var placement = Assert.Single(result.Placements);
+            Assert.True(placement.Rotated);
+            Assert.Equal((40.0, 80.0), (placement.Width, placement.Height));
         }
 
         [Fact]

@@ -75,17 +75,19 @@ namespace PXToolBox.Tests
         }
 
         [Fact]
-        public void SetStandardSize_ConvertsFromInchesViaSuppliedConversion_ReproducesRealBugEvidence()
+        public void SetStandardSize_ConvertsFromSuppliedConversion_ReproducesRealBugEvidence()
         {
-            // Reprodução exata da evidência real: o MESMO objeto (7,77244 x 8,33333 cm)
-            // marcado pelo SISBolt gravou 7,77244/8,33333 (já em cm); uma versão anterior do
-            // PX, sem converter, gravava os valores brutos de Shape.Width/Height em
-            // POLEGADAS (3,0600157480315 / 3,28083858267717 — exatamente os valores em cm
-            // divididos por 2,54). ICorelShape.Width/Height SEMPRE retornam em polegadas (ver
-            // comentário da classe) — por isso o fake aqui usa os valores em polegadas, igual
-            // ao Corel real. O serviço nunca decide COMO converter — só aplica o delegate que
-            // recebe (ver ICorelDocument.ConvertFromInches, implementado com Document.ToUnits
-            // real no host — aqui simulado com a conta exata polegada→cm).
+            // Reprodução exata da evidência real (documento antigo, cujo Document.Unit era
+            // polegada de verdade — ver ICorelDocument.ConvertFromDocumentUnit pro histórico
+            // completo): o MESMO objeto (7,77244 x 8,33333 cm na régua) marcado pelo SISBolt
+            // gravou 7,77244/8,33333 (já em cm); uma versão anterior do PX, sem converter,
+            // gravava os valores brutos de Shape.Width/Height NA UNIDADE NATIVA do documento
+            // daquele teste (polegada: 3,0600157480315 / 3,28083858267717 — exatamente os
+            // valores em cm divididos por 2,54). O serviço nunca decide COMO converter — só
+            // aplica o delegate que recebe (ver ICorelDocument.ConvertFromDocumentUnit,
+            // implementado com Application.ConvertUnits(valor, Document.Unit, Rulers.HUnits)
+            // real no host — aqui simulado com a conta exata polegada→cm, que era a conversão
+            // correta PRA AQUELE documento específico, não um fator universal).
             var shape = new FakeShape { Width = 3.0600157480315, Height = 3.28083858267717 };
             var service = new StandardSizeService();
 

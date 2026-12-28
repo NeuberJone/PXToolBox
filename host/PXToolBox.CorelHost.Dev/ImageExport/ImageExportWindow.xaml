@@ -1,0 +1,307 @@
+<Window x:Class="PXToolBoxDev.ImageExport.ImageExportWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="PX Tool Box DEV — Exportar imagem"
+        Width="420" SizeToContent="Height" MinWidth="380" ResizeMode="CanResizeWithGrip"
+        MaxHeight="{Binding Source={x:Static SystemParameters.WorkArea}, Path=Height}"
+        WindowStartupLocation="CenterScreen"
+        Background="#1E1E20"
+        Loaded="Window_Loaded" Closed="Window_Closed" Activated="Window_Activated">
+    <!--
+        "Exportar imagem em alta resolução": cada objeto/grupo (seleção atual ou todos os
+        selecionáveis da página ativa) vira um arquivo separado, no formato/DPI/modo de cor
+        escolhidos aqui — ver ImageExportService. Mesmo padrão de janela "host" de
+        SlicePreviewWindow/NestingWindow: só fala com o painel por IImageExportHost, nunca com o
+        documento ou os objetos do Corel diretamente.
+
+        Assistente em 3 etapas (2026-11-26, pedido do usuário): 1) Fonte/Formato/Pasta,
+        2) Nome do arquivo/opções, 3) Revisão/Exportar. "Exportar" (painel) sempre abre na etapa 1;
+        "Exportar rápido" abre direto na etapa 3 com a configuração da última exportação — mas só
+        quando essa configuração existe (ImageExportPreferencesStore); sem ela, mesmo "Exportar
+        rápido" cai na etapa 1 (ver ImageExportWindow.xaml.cs, EnterFromPanel).
+
+        Indicador de etapa com bolinhas numeradas, navegável por clique (pedido do usuário,
+        2026-11-26): cada bolinha é clicável para voltar/avançar a uma etapa já alcançada
+        (_maxStepReached, no code-behind) — avançar além disso continua exigindo "Avançar", que
+        valida pasta/DPI antes de liberar a etapa seguinte.
+    -->
+    <Window.Resources>
+        <Style x:Key="Label" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="#B4B4BC" />
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="Margin" Value="0,10,0,2" />
+        </Style>
+        <Style TargetType="TextBox">
+            <Setter Property="Background" Value="#2E2E32" />
+            <Setter Property="Foreground" Value="#E4E4E6" />
+            <Setter Property="BorderBrush" Value="#3C3C40" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Padding" Value="6,4,6,4" />
+            <Setter Property="CaretBrush" Value="#E4E4E6" />
+        </Style>
+        <Style TargetType="RadioButton">
+            <Setter Property="Foreground" Value="#E4E4E6" />
+            <Setter Property="Margin" Value="0,2,0,0" />
+        </Style>
+        <Style TargetType="CheckBox">
+            <Setter Property="Foreground" Value="#E4E4E6" />
+            <Setter Property="Margin" Value="0,6,0,0" />
+        </Style>
+        <!-- Sem isto, o Button cai no tema do sistema: o hover padrão troca o fundo por um azul
+             claro de destaque (cor de acento do Windows) ignorando o Background definido aqui,
+             e com o Foreground claro das caixas escuras o texto fica ilegível no hover. -->
+        <Style TargetType="Button">
+            <Setter Property="Padding" Value="10,5,10,5" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bg" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bg" Property="Opacity" Value="0.82" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bg" Property="Opacity" Value="0.68" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Bg" Property="Opacity" Value="0.4" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="ComboBoxItemStyle" TargetType="ComboBoxItem">
+            <Setter Property="Foreground" Value="#E4E4E6" />
+            <Setter Property="Padding" Value="6,4,6,4" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ComboBoxItem">
+                        <Border x:Name="Bg" Background="Transparent" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsHighlighted" Value="True">
+                                <Setter TargetName="Bg" Property="Background" Value="#3C3C40" />
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter Property="Foreground" Value="#8FC7FF" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style TargetType="ComboBox">
+            <Setter Property="Background" Value="#2E2E32" />
+            <Setter Property="Foreground" Value="#E4E4E6" />
+            <Setter Property="BorderBrush" Value="#3C3C40" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Padding" Value="6,4,6,4" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="ItemContainerStyle" Value="{StaticResource ComboBoxItemStyle}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ComboBox">
+                        <Grid>
+                            <Border x:Name="Bg" Background="{TemplateBinding Background}"
+                                    BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" />
+                            <ContentPresenter x:Name="ContentSite" Margin="{TemplateBinding Padding}" HorizontalAlignment="Left" VerticalAlignment="Center"
+                                              Content="{TemplateBinding SelectionBoxItem}"
+                                              ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
+                                              IsHitTestVisible="False" />
+                            <!-- IsEditable precisa de um elemento chamado exatamente PART_EditableTextBox: sem
+                                 ele, o ComboBox nunca atualiza nada visível ao selecionar um item do dropdown
+                                 (só o ContentPresenter acima, ligado a SelectionBoxItem, que só é atualizado
+                                 quando !IsEditable) — era por isso que o DPI escolhido no dropdown não aparecia. -->
+                            <TextBox x:Name="PART_EditableTextBox" Style="{x:Null}" Visibility="Hidden"
+                                     Margin="{TemplateBinding Padding}" HorizontalAlignment="Left" VerticalAlignment="Center"
+                                     Background="Transparent" Foreground="{TemplateBinding Foreground}" BorderThickness="0"
+                                     CaretBrush="{TemplateBinding Foreground}" Focusable="True"
+                                     IsReadOnly="{TemplateBinding IsReadOnly}" />
+                            <Path Width="8" Height="8" Margin="0,0,8,0" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                  Fill="#4DA3FF" Stretch="Uniform" Data="M 0 0 L 4 4 L 8 0 Z" IsHitTestVisible="False" />
+                            <ToggleButton Background="Transparent" BorderThickness="0" ClickMode="Press" Focusable="False"
+                                          IsChecked="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}">
+                                <ToggleButton.Template>
+                                    <ControlTemplate TargetType="ToggleButton">
+                                        <Border Background="{TemplateBinding Background}" />
+                                    </ControlTemplate>
+                                </ToggleButton.Template>
+                            </ToggleButton>
+                            <Popup IsOpen="{TemplateBinding IsDropDownOpen}" Placement="Bottom" AllowsTransparency="True"
+                                   PlacementTarget="{Binding RelativeSource={RelativeSource TemplatedParent}}"
+                                   Focusable="False" StaysOpen="False">
+                                <Border Background="#2E2E32" BorderBrush="#3C3C40" BorderThickness="1" Margin="0,2,0,0"
+                                        Width="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}" MaxHeight="260">
+                                    <ScrollViewer SnapsToDevicePixels="True">
+                                        <ItemsPresenter />
+                                    </ScrollViewer>
+                                </Border>
+                            </Popup>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bg" Property="BorderBrush" Value="#4DA3FF" />
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                                <Setter TargetName="Bg" Property="BorderBrush" Value="#4DA3FF" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Bg" Property="Opacity" Value="0.5" />
+                            </Trigger>
+                            <Trigger Property="IsEditable" Value="True">
+                                <Setter TargetName="ContentSite" Property="Visibility" Value="Hidden" />
+                                <Setter TargetName="PART_EditableTextBox" Property="Visibility" Value="Visible" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="StepDotStyle" TargetType="Button">
+            <Setter Property="Width" Value="22" />
+            <Setter Property="Height" Value="22" />
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="#E4E4E6" />
+            <Setter Property="Background" Value="#3C3C40" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid>
+                            <Ellipse Fill="{TemplateBinding Background}" />
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsEnabled" Value="False">
+                    <Setter Property="Opacity" Value="0.45" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="StepConnectorStyle" TargetType="Border">
+            <Setter Property="Width" Value="30" />
+            <Setter Property="Height" Value="2" />
+            <Setter Property="Background" Value="#3C3C40" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Margin" Value="4,0,4,0" />
+        </Style>
+    </Window.Resources>
+
+    <DockPanel Margin="16">
+        <DockPanel DockPanel.Dock="Bottom" LastChildFill="False" Margin="0,12,0,0">
+            <Button DockPanel.Dock="Right" Content="Fechar" Click="OnCloseClick" IsCancel="True"
+                    Background="#2E2E32" Foreground="#E4E4E6" BorderBrush="#3C3C40" Padding="12,5,12,5" />
+            <Button x:Name="ExportButton" DockPanel.Dock="Right" Content="Exportar" Click="OnExport"
+                    Background="#4DA3FF" Foreground="#0B1726" FontWeight="SemiBold" Padding="12,5,12,5" Margin="0,0,8,0" />
+            <Button x:Name="NextButton" DockPanel.Dock="Right" Content="Avançar" Click="OnNext"
+                    Background="#4DA3FF" Foreground="#0B1726" FontWeight="SemiBold" Padding="12,5,12,5" Margin="0,0,8,0" />
+            <Button x:Name="BackButton" DockPanel.Dock="Left" Content="Voltar" Click="OnBack"
+                    Background="#2E2E32" Foreground="#E4E4E6" BorderBrush="#3C3C40" Padding="12,5,12,5" />
+        </DockPanel>
+        <TextBlock x:Name="MessageText" DockPanel.Dock="Bottom" Foreground="#B4B4BC" TextWrapping="Wrap" Margin="0,10,0,0" />
+        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,0,0,10">
+            <Button x:Name="StepDot1" Content="1" Tag="1" Click="OnStepDotClick" Style="{StaticResource StepDotStyle}"
+                    ToolTip="Etapa 1 — Fonte, formato e pasta de saída" />
+            <Border Style="{StaticResource StepConnectorStyle}" />
+            <Button x:Name="StepDot2" Content="2" Tag="2" Click="OnStepDotClick" Style="{StaticResource StepDotStyle}"
+                    ToolTip="Etapa 2 — Nome do arquivo e opções" />
+            <Border Style="{StaticResource StepConnectorStyle}" />
+            <Button x:Name="StepDot3" Content="3" Tag="3" Click="OnStepDotClick" Style="{StaticResource StepDotStyle}"
+                    ToolTip="Etapa 3 — Revisão e exportação" />
+        </StackPanel>
+        <TextBlock x:Name="StepHeaderText" DockPanel.Dock="Top" Foreground="#8FC7FF" FontSize="13" FontWeight="SemiBold"
+                   TextWrapping="Wrap" Margin="0,0,0,10" />
+
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <Grid Margin="0,0,4,0">
+
+            <!-- Etapa 1: fonte, formato e pasta de saída — o mínimo para a exportação existir. -->
+            <StackPanel x:Name="Step1Panel">
+                <TextBlock TextWrapping="Wrap" Foreground="#9A9AA0" FontSize="11" Margin="0,0,0,4"
+                           Text="Cada objeto/grupo vira um arquivo separado, no tamanho físico real × o DPI escolhido — o Corel nunca recalcula nem reduz esses pixels sozinho (pensado para peças de formato grande, como 1,75 × 10 m)." />
+
+                <TextBlock Text="Fonte:" Style="{StaticResource Label}" />
+                <RadioButton x:Name="SourceSelectionRadio" GroupName="Source" IsChecked="True" Content="Seleção atual (cada objeto/grupo selecionado)" Checked="OnSourceChanged" />
+                <RadioButton x:Name="SourcePageRadio" GroupName="Source" Content="Página ativa (todos os objetos/grupos selecionáveis)" Checked="OnSourceChanged" />
+                <TextBlock x:Name="UnitsText" Foreground="#8FC7FF" FontSize="11" TextWrapping="Wrap" Margin="0,6,0,0" />
+
+                <TextBlock Text="Formato de imagem:" Style="{StaticResource Label}" />
+                <ComboBox x:Name="FormatCombo" SelectionChanged="OnFormatChanged">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate>
+                            <TextBlock Text="{Binding DisplayLabel}" />
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
+
+                <TextBlock Text="Pasta de saída:" Style="{StaticResource Label}" />
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBox x:Name="OutputFolderBox" Grid.Column="0" />
+                    <Button Grid.Column="1" Content="…" Click="OnChooseFolder" Margin="6,0,0,0" Padding="10,4,10,4"
+                            Background="#2E2E32" Foreground="#E4E4E6" BorderBrush="#3C3C40" />
+                </Grid>
+                <DockPanel LastChildFill="False" Margin="0,4,0,0">
+                    <Button DockPanel.Dock="Left" Content="Definir como padrão" Click="OnSetDefaultFolder" Padding="8,3,8,3"
+                            Background="#2E2E32" Foreground="#E4E4E6" BorderBrush="#3C3C40" FontSize="11" />
+                    <Button DockPanel.Dock="Left" Content="Limpar padrão" Click="OnClearDefaultFolder" Margin="6,0,0,0" Padding="8,3,8,3"
+                            Background="#2E2E32" Foreground="#E4E4E6" BorderBrush="#3C3C40" FontSize="11" />
+                </DockPanel>
+                <TextBlock x:Name="DefaultFolderText" Foreground="#9A9AA0" FontSize="11" TextWrapping="Wrap" Margin="0,4,0,0" />
+            </StackPanel>
+
+            <!-- Etapa 2: nome do arquivo e opções dependentes do formato escolhido na etapa 1. -->
+            <StackPanel x:Name="Step2Panel" Visibility="Collapsed">
+                <TextBlock Text="Nome do arquivo (opcional):" Style="{StaticResource Label}" Margin="0,0,0,2" />
+                <TextBox x:Name="CustomFileNameBox" />
+                <TextBlock Foreground="#9A9AA0" FontSize="11" TextWrapping="Wrap" Margin="0,2,0,0"
+                           Text="Em branco: cada arquivo é nomeado &quot;Data - &lt;tecido do bloco&gt; - &lt;nome da pasta do arquivo .cdr&gt;&quot; (&quot;Data&quot; é a palavra &quot;Data&quot; mesmo; a pasta é onde este documento está salvo, nunca a pasta de saída da exportação). Preenchido, com mais de um arquivo na mesma exportação: todos saem com este nome + &quot; (1)&quot;, &quot; (2)&quot;…" />
+
+                <TextBlock Text="Modo de cor:" Style="{StaticResource Label}" />
+                <ComboBox x:Name="ColorModeCombo">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate>
+                            <TextBlock Text="{Binding Label}" />
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
+                <TextBlock x:Name="ColorModeFixedText" Foreground="#E0A33E" FontSize="11" TextWrapping="Wrap" Margin="0,2,0,0" />
+
+                <TextBlock Text="DPI:" Style="{StaticResource Label}" />
+                <ComboBox x:Name="DpiCombo" IsEditable="True" />
+
+                <CheckBox x:Name="PngTransparentCheck" Content="[PNG] Exportar com fundo transparente" />
+                <CheckBox x:Name="PdfConvertToBitmapCheck" Content="[PDF] Converter em Bitmap antes de exportar" Checked="OnPdfConvertChanged" Unchecked="OnPdfConvertChanged" />
+                <CheckBox x:Name="PdfBitmapTransparencyCheck" Content="[PDF] Bitmap com transparência" />
+            </StackPanel>
+
+            <!-- Etapa 3: revisão (resumo de tudo escolhido nas etapas 1 e 2) + ações de pós-exportação. -->
+            <StackPanel x:Name="Step3Panel" Visibility="Collapsed">
+                <Border Background="#2A2A2E" BorderBrush="#3C3C40" BorderThickness="1" Padding="10" Margin="0,0,0,4">
+                    <TextBlock x:Name="SummaryText" Foreground="#E4E4E6" FontSize="12" TextWrapping="Wrap" />
+                </Border>
+
+                <CheckBox x:Name="OpenFolderAfterCheck" Content="Abrir a pasta de exportação ao terminar" Margin="0,12,0,0" />
+                <CheckBox x:Name="CloseWindowAfterCheck" Content="Fechar esta janela ao terminar" />
+            </StackPanel>
+
+        </Grid>
+        </ScrollViewer>
+    </DockPanel>
+</Window>

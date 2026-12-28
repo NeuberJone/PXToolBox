@@ -90,5 +90,35 @@ namespace PXToolBox.Tests
             Assert.True(result.IsSuccess);
             Assert.Equal("Salvo em \"E:\\Maquina\\Bandeira - Time X.cdr\".", result.Message);
         }
+
+        // Modo Reposição (tela "Preparação e saída"): nome fixo "OperadorENumeroDaReposição -
+        // <Tecido>.cdr" — mesmo nome pros três botões, de propósito; operador/número não vêm do PX.
+        [Theory]
+        [InlineData("Algodão", "C:\\Saidas\\OperadorENumeroDaReposição - Algodão.cdr")]
+        [InlineData(null, "C:\\Saidas\\OperadorENumeroDaReposição - Tecido.cdr")]
+        [InlineData("", "C:\\Saidas\\OperadorENumeroDaReposição - Tecido.cdr")]
+        [InlineData("   ", "C:\\Saidas\\OperadorENumeroDaReposição - Tecido.cdr")]
+        [InlineData("  Malha PV  ", "C:\\Saidas\\OperadorENumeroDaReposição - Malha PV.cdr")]
+        [InlineData("Algodão/Liso: 100%", "C:\\Saidas\\OperadorENumeroDaReposição - Algodão_Liso_ 100%.cdr")]
+        public void BuildReplacementFilePath_UsesFabricOrFallback(string? fabric, string expected)
+        {
+            var service = new OutputPreparationService();
+            var path = service.BuildReplacementFilePath("C:\\Saidas", fabric);
+            Assert.Equal(expected, path);
+        }
+
+        [Fact]
+        public void SaveOutput_Replacement_SavesAtGivenPath()
+        {
+            var document = new FakeDocument();
+            var service = new OutputPreparationService();
+
+            var folder = OutputPreparationService.ResolveOutputFolder(null, "E:\\Maquina");
+            var path = service.BuildReplacementFilePath(folder, "Algodão");
+            var result = service.SaveOutput(document, path);
+
+            Assert.True(result.IsSuccess);
+            Assert.Equal("Salvo em \"E:\\Maquina\\OperadorENumeroDaReposição - Algodão.cdr\".", result.Message);
+        }
     }
 }

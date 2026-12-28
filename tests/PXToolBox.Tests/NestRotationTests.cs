@@ -1,5 +1,7 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
+using PXToolBox.Core.Naming;
 using PXToolBox.Core.Nesting;
 using PXToolBox.Outputs.Abstractions;
 using PXToolBox.Outputs.Tools;
@@ -23,8 +25,74 @@ namespace PXToolBox.Tests
         [InlineData(R.None, R.QuarterTurns, R.QuarterTurns, R.None)]          // faixa marcada: nunca gira
         [InlineData(R.QuarterTurns, R.HalfTurn, R.HalfTurn, R.HalfTurn)]      // o máximo do tecido corta a marcação
         [InlineData(null, R.QuarterTurns, R.None, R.None)]                    // e também o padrão
+        [InlineData(R.FreeAngle, R.None, R.FreeAngle, R.FreeAngle)]           // ângulo livre marcado na peça, tecido sem restrição
+        [InlineData(R.FreeAngle, R.None, R.QuarterTurns, R.QuarterTurns)]     // ângulo livre marcado, mas o tecido corta pra 90°
+        [InlineData(null, R.FreeAngle, R.FreeAngle, R.FreeAngle)]             // sem marcação: herda o padrão (ângulo livre)
         public void Effective_PieceFirst_ThenFabric_NeverBeyondTheFabricLimit(R? piece, R fabricDefault, R fabricLimit, R expected) =>
             Assert.Equal(expected, NestRotations.Effective(piece, fabricDefault, fabricLimit));
+
+        [Theory]
+        // peça, tipo, padrão do tecido, máximo do tecido → giro usado
+        [InlineData(null, R.QuarterTurns, R.None, R.QuarterTurns, R.QuarterTurns)]  // sem marcação própria: usa o tipo
+        [InlineData(R.None, R.QuarterTurns, R.None, R.QuarterTurns, R.None)]        // marcação própria sempre vence o tipo
+        [InlineData(null, null, R.HalfTurn, R.QuarterTurns, R.HalfTurn)]            // tipo desconhecido/sem giro: cai pro tecido
+        [InlineData(null, R.FreeAngle, R.None, R.QuarterTurns, R.QuarterTurns)]     // giro do tipo também é cortado pelo máximo do tecido
+        public void Effective_WithPieceType_FallsBetweenPieceAndFabric(R? piece, R? byType, R fabricDefault, R fabricLimit, R expected) =>
+            Assert.Equal(expected, NestRotations.Effective(piece, byType, fabricDefault, fabricLimit));
+
+        [Fact]
+        public void Resolve_WithPieceTypeLookup_OnlyAppliesToPiecesWithoutTheirOwnMarking()
+        {
+            var items = new[]
+            {
+                new NestItem(0, "CAM1.Manga", 20, 30),               // sem marcação própria: usa o tipo (CAM1)
+                new NestItem(1, "REG1.Faixa", 90, 5, R.None),         // marcação própria: tipo nunca é consultado
+                new NestItem(2, "Sem.Tipo.Conhecido", 10, 10),        // tipo não reconhecido: cai pro tecido
+            };
+            var profile = new PieceTypeRotationProfile();
+            profile.Set(PieceTypeCode.Cam1, R.QuarterTurns);
+            var typeLookupCalls = new List<string>();
+            Func<string, R?> byPieceType = name => { typeLookupCalls.Add(name); return profile.ForName(name); };
+
+            var (resolved, limited) = NestRotations.Resolve(items, R.HalfTurn, R.QuarterTurns, byPieceType);
+
+            Assert.Equal(new R?[] { R.QuarterTurns, R.None, R.HalfTurn }, resolved.Select(i => i.Rotation));
+            Assert.Empty(limited); // nenhuma marcação PRÓPRIA foi cortada — giro por tipo nunca entra nessa lista
+            Assert.Equal(new[] { "CAM1.Manga", "Sem.Tipo.Conhecido" }, typeLookupCalls); // nunca chamado pra "REG1.Faixa" (já tem marcação própria)
+        }
+
+        [Fact]
+        public void PieceTypeRotationProfile_ForName_UsesTheSameNamingConventionAsPieceTypeRenameService()
+        {
+            var profile = new PieceTypeRotationProfile();
+            profile.Set(PieceTypeCode.Sho1, R.HalfTurn);
+
+            Assert.Equal(R.HalfTurn, profile.ForName("SHO1.Frente.X.MA"));
+            Assert.Null(profile.ForName("SHO1")); // só 1 segmento: convenção exige tipo + resto (igual PieceTypeRenameService)
+            Assert.Null(profile.ForName("Desconhecido.Resto"));
+            Assert.Null(profile.ForName(null));
+        }
+
+        [Fact]
+        public void PieceTypeRotationProfile_ClearRemovesTheEntry()
+        {
+            var profile = new PieceTypeRotationProfile();
+            profile.Set(PieceTypeCode.Cal1, R.QuarterTurns);
+            Assert.Equal(R.QuarterTurns, profile.For(PieceTypeCode.Cal1));
+
+            profile.Clear(PieceTypeCode.Cal1);
+
+            Assert.Null(profile.For(PieceTypeCode.Cal1));
+            Assert.Null(profile.For(null));
+        }
+
+        [Fact]
+        public void Angles_FreeAngle_Is24StepsOf15Degrees_AndIsTheMostPermissive()
+        {
+            Assert.Equal(Enumerable.Range(0, 24).Select(i => i * 15), NestRotations.Angles(R.FreeAngle));
+            Assert.True(R.FreeAngle > R.QuarterTurns);
+            Assert.Equal("ângulo livre", NestRotations.Name(R.FreeAngle));
+        }
 
         [Fact]
         public void Resolve_FillsEveryPiece_AndNamesTheLimitedOnes()
@@ -83,6 +151,49 @@ namespace PXToolBox.Tests
             Assert.Equal(new[] { "Faixa" }, result.Unplaced.Select(p => p.Name));
             Assert.Equal(new string[0], ContourNester.Verify(result, 0, 1));
         }
+
+        [Fact]
+        public void Toggle_AllMarkedWithThisOption_TurnsOffBackToInherit()
+        {
+            var (selection, shapes) = Selection(2);
+            var service = new NestRotationService();
+            service.Apply(selection, R.QuarterTurns);
+
+            var result = service.Toggle(selection, R.QuarterTurns);
+
+            Assert.True(result.IsSuccess, result.Message);
+            Assert.All(shapes, s => Assert.Null(NestRotationService.Read(s)));
+        }
+
+        [Fact]
+        public void Toggle_NotAllMarkedWithThisOption_MarksEveryPieceWithIt()
+        {
+            var (selection, shapes) = Selection(2);
+            var service = new NestRotationService();
+            service.Apply(selection, R.HalfTurn); // uma marcação diferente — não conta como "já tem esta opção"
+
+            var result = service.Toggle(selection, R.QuarterTurns);
+
+            Assert.True(result.IsSuccess, result.Message);
+            Assert.All(shapes, s => Assert.Equal(R.QuarterTurns, NestRotationService.Read(s)));
+        }
+
+        [Fact]
+        public void Toggle_MixedSelection_MarksEveryPieceWithTheOption_RatherThanTurningOff()
+        {
+            var (selection, shapes) = Selection(2);
+            var service = new NestRotationService();
+            service.Apply(new FakeSelection { ShapesList = { shapes[0] } }, R.QuarterTurns); // só um dos dois
+
+            var result = service.Toggle(selection, R.QuarterTurns);
+
+            Assert.True(result.IsSuccess, result.Message);
+            Assert.All(shapes, s => Assert.Equal(R.QuarterTurns, NestRotationService.Read(s)));
+        }
+
+        [Fact]
+        public void Toggle_EmptySelection_ReturnsRequiredMessage() =>
+            Assert.Equal(PXToolBox.Core.Result.OperationStatus.InvalidSelection, new NestRotationService().Toggle(new FakeSelection(), R.None).Status);
 
         [Fact]
         public void Quantities_CopyTheRotation()

@@ -48,21 +48,27 @@ namespace PXToolBox.Outputs.Tools
     /// três índices lidos com sucesso): nome exato <c>KEEP_DESIGN_SIZE</c>; ID 0 Boolean =
     /// flag habilitado; ID 1 Double = largura; ID 2 Double = altura.</para>
     ///
-    /// <para><b>Bug de unidade — três tentativas, as duas primeiras descartadas por evidência
-    /// real</b>: <see cref="ICorelShape.Width"/>/<see cref="ICorelShape.Height"/>
-    /// (Shape.SizeWidth/SizeHeight no VGCore real) retornam sempre em POLEGADAS,
-    /// independentemente de qualquer unidade configurada. Tentativa 1 (Document.Unit) e
-    /// tentativa 2 (Application.Unit, e também Document.ToUnits — que usa Document.Unit por
-    /// baixo) foram cada uma refutada por testes reais do usuário (documentos em mm e em cm,
-    /// inclusive já salvos): ambas as propriedades reportam cdrInch mesmo com a régua/barra de
-    /// propriedades mostrando outra unidade. Tentativa 3, implementada: um levantamento por
-    /// reflection de TODOS os membros "Unit*" em toda a Corel.Interop.VGCore.dll achou
-    /// <c>Document.Rulers.HUnits</c>/<c>VUnits</c> — confirmado por evidência real (mesmos
-    /// documentos) como a propriedade sincronizada com a UI. <see
-    /// cref="ICorelDocument.ConvertFromInches"/> usa <c>Application.ConvertUnits(valor,
-    /// cdrInch, Document.Rulers.HUnits)</c>, que recebe origem e destino explícitos em vez de
-    /// depender de qualquer estado ambiente. Os métodos de escrita recebem essa conversão como
-    /// um delegate (nunca um enum de unidade), nulo quando a conversão não está disponível
+    /// <para><b>Bug de unidade — CORRIGIDO em 2026-11-25 por evidência real direta (repro do
+    /// usuário)</b>: a suposição de que <see cref="ICorelShape.Width"/>/<see
+    /// cref="ICorelShape.Height"/> (Shape.SizeWidth/SizeHeight no VGCore real) retornam SEMPRE
+    /// em POLEGADAS, "independentemente de qualquer unidade configurada", era ELA MESMA o bug —
+    /// não uma conclusão correta. Repro direto: um retângulo novo de 10×10cm (documento com
+    /// Document.Unit = centímetro) devolveu Width/Height = 10/10, não 3,937/3,937 (o valor em
+    /// polegadas). Convertendo com cdrInch fixo como origem (a implementação antiga), o Tamanho
+    /// Padrão gravava 25,4×25,4cm — 2,54× maior que o real. Ver <see
+    /// cref="ICorelDocument.ConvertFromDocumentUnit"/> pro histórico completo (inclusive por que
+    /// a evidência histórica que motivou a suposição errada não foi invalidada: ela só mostrava
+    /// que ler Document.Unit/Application.Unit cru não necessariamente bate com a régua, nunca
+    /// que Shape.Width ignora Document.Unit).</para>
+    ///
+    /// <para>A origem real é <see cref="ICorelDocument.Unit"/> (Document.Unit) — já usada desta
+    /// forma em <c>CorelUnits.FromMillimeters</c>/<c>ToMillimeters</c> (host/.../Corel/
+    /// CorelUnits.cs) pra Outline.Width há mais tempo; só esta conversão (Tamanho Padrão/
+    /// Exportar imagem) divergia, assumindo cdrInch fixo. Document.Rulers.HUnits/VUnits
+    /// continuam corretos como DESTINO (a unidade que a régua mostra) — <see
+    /// cref="ICorelDocument.ConvertFromDocumentUnit"/> usa <c>Application.ConvertUnits(valor,
+    /// Document.Unit, Document.Rulers.HUnits)</c>. Os métodos de escrita recebem essa conversão
+    /// como um delegate (nunca um enum de unidade), nulo quando a conversão não está disponível
     /// (ex.: sem documento) — falha com mensagem clara em vez de gravar um valor errado
     /// silenciosamente.</para>
     /// </summary>
@@ -210,9 +216,14 @@ namespace PXToolBox.Outputs.Tools
                 return OperationResult.Fail(OperationStatus.InconclusiveRead, UnavailableConversionMessage);
             }
 
-            var anyMissing = selection.Shapes.Any(shape => Inspect(shape) == StandardSizeMarkState.Absent);
-            var anyRepaired = selection.Shapes.Any(shape => Inspect(shape) == StandardSizeMarkState.Incomplete);
-            foreach (var shape in selection.Shapes)
+            // Captura ICorelSelection.Shapes UMA vez só (como Toggle já fazia) — cada acesso à
+            // propriedade busca de novo o ShapeRange da COM (ver CorelSelectionAdapter.Shapes);
+            // reavaliar três vezes na mesma operação arrisca inconsistência se essa busca não
+            // for idempotente, além do custo de refazer a travessia.
+            var shapes = selection.Shapes;
+            var anyMissing = shapes.Any(shape => Inspect(shape) == StandardSizeMarkState.Absent);
+            var anyRepaired = shapes.Any(shape => Inspect(shape) == StandardSizeMarkState.Incomplete);
+            foreach (var shape in shapes)
             {
                 // Reparo explícito (pedido da seção 3): uma marcação Incomplete nunca é só
                 // sobrescrita por cima — a entrada antiga é removida primeiro, e o resultado

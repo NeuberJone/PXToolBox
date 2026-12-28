@@ -155,6 +155,11 @@ namespace PXToolBox.Tests.Fakes
 
         public int CenterOnPageCallCount { get; private set; }
 
+        /// <summary>Última seleção pedida por Select — null se nunca chamado.</summary>
+        public IReadOnlyList<ICorelShape>? SelectedShapes { get; private set; }
+
+        public void Select(IEnumerable<ICorelShape> shapes) => SelectedShapes = shapes.ToList();
+
         public IReadOnlyList<ICorelShape> GetSelectableShapes() =>
             LayersList
                 .Where(l => l.Visible && !l.Locked)

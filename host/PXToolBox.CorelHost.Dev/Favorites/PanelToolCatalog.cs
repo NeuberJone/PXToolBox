@@ -94,6 +94,7 @@ namespace PXToolBoxDev.Favorites
 
         private const string Grid = "Grid";
         private const string Assembly = "Montagem";
+        private const string Validation = "Validação";
         private const string Molds = "Cadastro de moldes";
         private const string Codes = "Códigos";
         private const string Layers = "Camadas";
@@ -103,6 +104,7 @@ namespace PXToolBoxDev.Favorites
         private const string Measures = "Medidas";
         private const string Lists = "Listas";
         private const string Production = "Produção";
+        private const string Settings = "Configurações";
         private const string Diagnostics = "Diagnóstico";
 
         // Glifos (Segoe MDL2 Assets). Cada ferramenta tem um ícone ÚNICO (pedido do usuário,
@@ -143,19 +145,23 @@ namespace PXToolBoxDev.Favorites
             new Tool("grid.sisbolt.ignore-variable-metrics", "Alternar Ignorar métricas da variável", Assembly, ToolIcon.Glyph("")),
             new Tool("grid.sisbolt.free-hand", "Alternar Mão Livre", Assembly, ToolIcon.Glyph("")),
             new Tool("grid.sisbolt.reset-rotation", "Resetar ângulo", Assembly, ToolIcon.Glyph("")),
+            new Tool("grid.sisbolt.text-to-curves", "Converter texto em curvas", Assembly, ToolIcon.Glyph("")),
             new Tool("assembly.slice-preview", "Dividir em partes (Slice)", Assembly, ToolIcon.Text("SL")),
             new Tool("assembly.nesting-rect", "Encaixar peças", Assembly, ToolIcon.Text("EN")),
-            new Tool("assembly.nest-rotation.inherit", "Giro no encaixe: herdar do tecido", Assembly, ToolIcon.Text("G↺")),
+            new Tool("assembly.tecidos-filler", "Tecidos (peças tampa-buraco)", Assembly, ToolIcon.Text("TB")),
             new Tool("assembly.nest-rotation.fixed", "Giro no encaixe: não girar", Assembly, ToolIcon.Text("G0")),
-            new Tool("assembly.nest-rotation.half-turn", "Giro no encaixe: 0° e 180°", Assembly, ToolIcon.Text("G180")),
-            new Tool("assembly.nest-rotation.quarter-turns", "Giro no encaixe: 90° em 90°", Assembly, ToolIcon.Text("G90")),
+            new Tool("assembly.nest-rotation.half-turn", "Giro no encaixe: girar 180°", Assembly, ToolIcon.Text("G180")),
+            new Tool("assembly.nest-rotation.quarter-turns", "Giro no encaixe: girar 90°", Assembly, ToolIcon.Text("G90")),
+            new Tool("assembly.nest-rotation.free", "Giro no encaixe: não travar ângulo", Assembly, ToolIcon.Text("G*")),
             new Tool("grid.sisbolt.single-item-group", "Criar grupo com item único", Assembly, ToolIcon.Glyph("")),
             new Tool("grid.sisbolt.auto-horizontal-alignment", "Alinhamento horizontal automático", Assembly, ToolIcon.Glyph("")),
+            new Tool("validation.run", "Validar documento (PX Validator)", Validation, ToolIcon.Text("PXV")),
             new Tool("molds.settings", "Configurações de moldes", Molds, ToolIcon.Glyph("")),
             new Tool("molds.define", "Definir objetos", Molds, ToolIcon.Glyph("\uE8B9")),
             new Tool("molds.define-batch", "Detectar objetos em lote", Molds, ToolIcon.Glyph("\uE762")),
             new Tool("molds.propagate-logos", "Propagar logos", Molds, ToolIcon.Glyph("\uE16F")),
             new Tool("molds.validate", "Validar molde", Molds, ToolIcon.Glyph("\uE73E")),
+            new Tool("molds.name-ribana", "Nomear ribana", Molds, ToolIcon.Text("RB")),
             new Tool("molds.duplicate", "Duplicar peça", Molds, ToolIcon.Glyph("\uE8F1")),
             new Tool("molds.create-layers", "Criar camadas para a seleção", Molds, ToolIcon.Glyph("")),
             new Tool("molds.uppercase", "Converter peça e camada para maiúsculas", Molds, ToolIcon.Glyph("")),
@@ -170,9 +176,17 @@ namespace PXToolBoxDev.Favorites
             new Tool("output.use-context-layout-name", "Usar contexto de produção no nome do layout", Output, ToolIcon.Glyph("")),
             new Tool("output.set-default-folder", "Definir pasta padrão de saída", Output, ToolIcon.Glyph("")),
             new Tool("output.reset-default-folder", "Voltar à pasta de saída original", Output, ToolIcon.Glyph("")),
+            new Tool("output.export-image", "Exportar imagem em alta resolução", Output, ToolIcon.Text("IMG")),
+            new Tool("output.export-image-quick", "Exportar imagem em alta resolução (rápido)", Output, ToolIcon.Text("IMQ")),
             new Tool("tools.piece-type.selected-objects", "Alterar tipo dos objetos selecionados", PieceType, ToolIcon.Glyph("")),
             new Tool("tools.piece-type.active-layer", "Alterar tipo da camada ativa", PieceType, ToolIcon.Glyph("")),
             new Tool("tools.piece-type.document", "Alterar tipo no documento inteiro", PieceType, ToolIcon.Glyph("")),
+            new Tool("tools.piece-type.mark.cam1", "Marcar tipo de peça: Camisa Manga Curta", PieceType, ToolIcon.Text("CM1")),
+            new Tool("tools.piece-type.mark.cam2", "Marcar tipo de peça: Camisa Manga Longa", PieceType, ToolIcon.Text("CM2")),
+            new Tool("tools.piece-type.mark.reg1", "Marcar tipo de peça: Regata", PieceType, ToolIcon.Text("RG1")),
+            new Tool("tools.piece-type.mark.col1", "Marcar tipo de peça: Colete", PieceType, ToolIcon.Text("CL1")),
+            new Tool("tools.piece-type.mark.cal1", "Marcar tipo de peça: Calça", PieceType, ToolIcon.Text("CA1")),
+            new Tool("tools.piece-type.mark.sho1", "Marcar tipo de peça: Short", PieceType, ToolIcon.Text("SH1")),
             new Tool("tools.objects.use-context-name", "Usar contexto de produção no nome dos objetos", Objects, ToolIcon.Glyph("")),
             new Tool("tools.objects.rename-selected", "Renomear Objetos Selecionados", Objects, ToolIcon.Glyph("")),
             new Tool("tools.objects.group-intersection", "Agrupar Interseção", Objects, ToolIcon.Glyph("")),
@@ -194,6 +208,9 @@ namespace PXToolBoxDev.Favorites
             new Tool("production.name-active-page", "Nomear página ativa com o contexto", Production, ToolIcon.Glyph("")),
             new Tool("production.export-result", "Exportar resultado para o Nexor", Production, ToolIcon.Glyph("")),
             new Tool("production.clear-context", "Limpar contexto de produção", Production, ToolIcon.Glyph("")),
+            new Tool("settings.export", "Exportar configurações…", Settings, ToolIcon.Glyph("\uE750")),
+            new Tool("settings.import", "Importar configurações…", Settings, ToolIcon.Glyph("\uE751")),
+
             new Tool("diagnostics.manual", "Manual de uso", Diagnostics, ToolIcon.Glyph("\uE897")),
             new Tool("diagnostics.release-notes", "Notas da versão", Diagnostics, ToolIcon.Glyph("")),
             new Tool("diagnostics.inspect-properties", "Inspecionar propriedades", Diagnostics, ToolIcon.Glyph("")),

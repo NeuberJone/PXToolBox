@@ -196,6 +196,35 @@ namespace PXToolBox.Tests
         }
 
         [Fact]
+        public void EmptyGroupAtZero_FailsExplicitly_InsteadOfCrashingOrSilentlyDoingNothing()
+        {
+            // Grupo sem nenhum filho (ex.: todo o conteúdo foi apagado por fora) — ResetChildrenInPlace
+            // tem uma guarda explícita pra isso (RotationResetService.cs ~267), nunca testada até agora.
+            var group = _layer.AddShape(new FakeShape { Name = "-G vazio", Kind = ShapeKind.Group });
+
+            var result = _service.Reset(Select(group), _arrangement, Tolerance);
+
+            Assert.Equal(OperationStatus.ExecutionFailed, result.Status);
+            Assert.Contains("grupo vazio ou ilegível", result.Message);
+            Assert.False(group.IsDeleted);
+        }
+
+        [Fact]
+        public void EmptyRotatedGroup_FailsExplicitly_InsteadOfCrashingOrSilentlyDoingNothing()
+        {
+            // Mesma guarda, no outro caminho (grupo girado → RebuildRotatedGroup, ~288): sem filhos,
+            // não há nada pra reconstruir.
+            var group = _layer.AddShape(new FakeShape { Name = "-G vazio", Kind = ShapeKind.Group, RotationAngle = 30 });
+
+            var result = _service.Reset(Select(group), _arrangement, Tolerance);
+
+            Assert.Equal(OperationStatus.ExecutionFailed, result.Status);
+            Assert.Contains("grupo vazio ou ilegível", result.Message);
+            Assert.False(group.IsDeleted);
+            Assert.Equal(30, group.RotationAngle); // nada reconstruído: o original continua como estava
+        }
+
+        [Fact]
         public void RotatedGroupInsideAnotherGroup_IsNotTouched()
         {
             var outer = _layer.AddShape(new FakeShape { Name = "fora", Kind = ShapeKind.Group });

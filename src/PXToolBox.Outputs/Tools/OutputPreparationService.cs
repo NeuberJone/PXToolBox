@@ -23,6 +23,11 @@ namespace PXToolBox.Outputs.Tools
 
         public const string DefaultOutputFolder = "Z:\\Neuber\\Saídas";
 
+        /// <summary>Modo Reposição (tela "Preparação e saída"): o operador e o número da
+        /// reposição não vêm de nenhum dado do PX — ficam como este texto literal, pro usuário
+        /// trocar ao renomear o arquivo depois (pedido do usuário, 2026-12-28).</summary>
+        public const string ReplacementFileNamePlaceholder = "OperadorENumeroDaReposição";
+
         public OperationResult PrepareForOutput(ICorelDocument document, string outputName)
         {
             var page = document.ActivePage;
@@ -52,11 +57,15 @@ namespace PXToolBox.Outputs.Tools
         /// saída (padrão <see cref="DefaultOutputFolder"/>) e, se informado, do nome do layout.
         /// Chamar só depois de <see cref="PrepareForOutput"/> ter tido sucesso.
         /// </summary>
-        public OperationResult SaveOutput(ICorelDocument document, string outputName, string? layoutName, string? outputFolder = null)
+        public OperationResult SaveOutput(ICorelDocument document, string outputName, string? layoutName, string? outputFolder = null) =>
+            SaveOutput(document, BuildOutputFilePath(outputFolder ?? DefaultOutputFolder, outputName, layoutName));
+
+        /// <summary>Salva no caminho já montado (<see cref="BuildOutputFilePath"/> ou <see
+        /// cref="BuildReplacementFilePath"/>) — quem chama decide o modo (Pedido/Reposição).</summary>
+        public OperationResult SaveOutput(ICorelDocument document, string filePath)
         {
-            var path = BuildOutputFilePath(outputFolder ?? DefaultOutputFolder, outputName, layoutName);
-            document.SaveAsCdr(path);
-            return OperationResult.Success($"Salvo em \"{path}\".");
+            document.SaveAsCdr(filePath);
+            return OperationResult.Success($"Salvo em \"{filePath}\".");
         }
 
         /// <summary>
@@ -83,6 +92,20 @@ namespace PXToolBox.Outputs.Tools
             return string.IsNullOrEmpty(layoutName)
                 ? $"{folder}\\{outputName}.cdr"
                 : $"{folder}\\{outputName} - {layoutName}.cdr";
+        }
+
+        /// <summary>Modo Reposição: "OperadorENumeroDaReposição - &lt;Tecido&gt;.cdr" — mesmo nome
+        /// pros três botões (Escudo/Bandeira/Faixa), de propósito (pedido do usuário). Tecido sem
+        /// informar (contexto de produção não carregado, ou carregado sem o campo Tecido) cai no
+        /// texto fixo "Tecido", mesma convenção de <see
+        /// cref="ImageExportService.BlockFabricName"/> pra objeto sem nome. Caracteres inválidos em
+        /// nome de arquivo do Windows (vindos do tecido) viram "_" — <see
+        /// cref="ImageExportService.SanitizeFileName"/>.</summary>
+        public string BuildReplacementFilePath(string outputFolder, string? fabricName)
+        {
+            var folder = outputFolder.TrimEnd('\\');
+            var fabric = string.IsNullOrWhiteSpace(fabricName) ? "Tecido" : fabricName!.Trim();
+            return $"{folder}\\{ReplacementFileNamePlaceholder} - {ImageExportService.SanitizeFileName(fabric)}.cdr";
         }
     }
 }

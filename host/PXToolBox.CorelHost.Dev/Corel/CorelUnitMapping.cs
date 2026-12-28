@@ -4,12 +4,12 @@ using PXToolBox.Core.Measurement;
 namespace PXToolBoxDev.Corel
 {
     /// <summary>Tradução de cdrUnit (VGCore) para DocumentUnit (PXToolBox.Core) — usada por
-    /// Document.Unit (CorelDocumentAdapter), só pra exibição/diagnóstico (o inspetor mostra a
-    /// unidade configurada no arquivo). A conversão real de Tamanho Padrão usa
-    /// <see cref="PXToolBox.Outputs.Abstractions.ICorelDocument.ConvertFromInches"/>
-    /// (Document.ToUnits nativo) — nem Document.Unit nem Application.Unit bateram com o
-    /// comportamento real do SISBolt (confirmado por evidência real, duas tentativas
-    /// descartadas).</summary>
+    /// Document.Unit (CorelDocumentAdapter), pra exibição/diagnóstico (o inspetor mostra a
+    /// unidade configurada no arquivo) E, desde 2026-11-25, como a unidade de ORIGEM real de
+    /// Shape.Width/Height pra conversão de Tamanho Padrão/Exportar imagem — ver
+    /// <see cref="PXToolBox.Outputs.Abstractions.ICorelDocument.ConvertFromDocumentUnit"/>
+    /// pro histórico completo da correção (cdrInch fixo era a suposição errada, não Document.
+    /// Unit).</summary>
     internal static class CorelUnitMapping
     {
         public static DocumentUnit? Map(cdrUnit unit) => unit switch

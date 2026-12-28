@@ -3,6 +3,7 @@ using PXToolBox.Core.Result;
 using PXToolBox.Outputs.Abstractions;
 using PXToolBox.Outputs.Tools;
 using PXToolBoxDev.Corel;
+using PXToolBoxDev.Integrations;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -77,6 +78,55 @@ namespace PXToolBoxDev
             Nesting.NestingWindow.ShowFor(selection, new NestingHost(this));
         }
 
+        private Tecidos.TecidosWindow? _tecidosWindow;
+
+        private void OnOpenTecidos(object sender, RoutedEventArgs e)
+        {
+            if (_tecidosWindow == null)
+            {
+                _tecidosWindow = new Tecidos.TecidosWindow(new TecidosHost(this));
+                _tecidosWindow.Closed += (_, _) => _tecidosWindow = null;
+                _tecidosWindow.Show();
+            }
+
+            _tecidosWindow.Activate();
+        }
+
+        private sealed class TecidosHost : Tecidos.ITecidosHost
+        {
+            private readonly ControlUI _panel;
+
+            public TecidosHost(ControlUI panel) => _panel = panel;
+
+            public IReadOnlyList<string>? ReadDocumentLayerNames(out string message)
+            {
+                message = "";
+                try
+                {
+                    if (_panel._app == null) _panel.Connect();
+                    var document = _panel._app?.ActiveDocument;
+                    if (_panel._app == null || document == null)
+                    {
+                        message = "abra o documento de trabalho no Corel.";
+                        return null;
+                    }
+
+                    return new CorelDocumentAdapter(document).AllLayers
+                        .Where(layer => !layer.IsSpecialLayer)
+                        .Select(layer => layer.Name.Trim())
+                        .Where(name => name.Length > 0)
+                        .Distinct(StringComparer.OrdinalIgnoreCase)
+                        .OrderBy(name => name, StringComparer.OrdinalIgnoreCase)
+                        .ToList();
+                }
+                catch (Exception ex)
+                {
+                    message = $"não foi possível ler as camadas do documento — {ex.Message}";
+                    return null;
+                }
+            }
+        }
+
         private Nesting.NestingSelection? ReadNestingSelection(out string message)
         {
             message = string.Empty;
@@ -102,7 +152,7 @@ namespace PXToolBoxDev
                 return new Nesting.NestingSelection(_nesting.ReadItems(selection, millimeter),
                     page.SizeWidth / millimeter, page.SizeHeight / millimeter,
                     _nesting.ReadOrigins(selection, new CorelPageAdapter(page, document), millimeter),
-                    _nesting.ReadLayers(selection));
+                    _nesting.ReadLayers(selection), _nesting.ReadPieceTypes(selection), _nesting.ReadOutwardMarginMm(selection));
             }
             catch (Exception ex)
             {
@@ -183,6 +233,83 @@ namespace PXToolBoxDev
                     var millimeter = _panel._app!.Millimeter();
                     return _panel._nesting.ApplyContourAreas(ws.ActiveSelection, doc.ActivePage, millimeter, reading, result,
                         marginMm, spacingMm, resizePage, drawAreas, sources, groupBlocks, legends);
+                });
+
+            // Uma instância por janela de "Encaixar peças" aberta (um NestingHost por ShowFor) —
+            // guarda a biblioteca de peças tampa-buraco aberta entre ReadFillerCandidates e
+            // Import/DiscardFillerCandidates.
+            private Nesting.FillerPieceLibraryService? _fillerLibrary;
+
+            public Nesting.FillerPieceLibraryReadResult? ReadFillerCandidates(string? tecidoNameOverride, out string message)
+            {
+                message = "";
+                try
+                {
+                    if (_panel._app == null) _panel.Connect();
+                    var document = _panel._app?.ActiveDocument;
+                    if (_panel._app == null || document == null)
+                    {
+                        message = "abra um documento e selecione as peças.";
+                        return null;
+                    }
+
+                    var selection = new CorelWorkspaceAdapter(_panel._app).ActiveSelection;
+                    if (selection.Count == 0)
+                    {
+                        message = "selecione as peças da montagem.";
+                        return null;
+                    }
+
+                    // Nome do perfil carregado na janela (pedido do usuário, 2026-11-27) manda;
+                    // em branco, cai pra camada da seleção (comportamento original).
+                    var tecidoName = string.IsNullOrWhiteSpace(tecidoNameOverride) ? selection.Shapes[0].Layer?.Name : tecidoNameOverride;
+                    if (string.IsNullOrWhiteSpace(tecidoName))
+                    {
+                        message = "não foi possível descobrir o tecido (nem pelo perfil carregado, nem pela camada da seleção).";
+                        return null;
+                    }
+
+                    if (!TecidoRegistryStore.Accepts(TecidoRegistryStore.LoadAll(), tecidoName))
+                    {
+                        message = $"o tecido \"{tecidoName}\" não está marcado como aceitando peça tampa-buraco (painel › Tecidos (peças tampa-buraco)).";
+                        return null;
+                    }
+
+                    _fillerLibrary ??= new Nesting.FillerPieceLibraryService(_panel._app);
+                    return _fillerLibrary.ReadCandidates(tecidoName!, out message);
+                }
+                catch (Exception ex)
+                {
+                    PxLogger.Error("ReadFillerCandidates", "Falha inesperada ao ler peças tampa-buraco.", ex);
+                    message = $"não foi possível ler as peças tampa-buraco — {ex.Message}";
+                    return null;
+                }
+            }
+
+            public void DiscardFillerCandidates() => _fillerLibrary?.Discard();
+
+            public OperationResult? ImportAcceptedFillerPieces(IReadOnlyList<Nesting.FillerPiecePlacement> placements) =>
+                _panel.RunWithWorkspace(NestingCommand, (ws, doc) =>
+                {
+                    if (_fillerLibrary == null)
+                        return OperationResult.Fail(OperationStatus.ExecutionFailed, "nenhuma peça tampa-buraco lida — calcule de novo.");
+
+                    var layer = ws.ActiveSelection.Count > 0 ? ws.ActiveSelection.Shapes[0].Layer : null;
+                    if (layer == null)
+                        return OperationResult.Fail(OperationStatus.ExecutionFailed, "não foi possível descobrir a camada da seleção.");
+
+                    var millimeter = _panel._app!.Millimeter();
+                    var page = doc.ActivePage;
+                    var left = page.CenterX - page.Width / 2;
+                    var top = page.CenterY + page.Height / 2;
+                    var mapped = placements.Select(p => (
+                        p.CandidateIndex,
+                        CenterX: left + (p.XMm + p.WidthMm / 2) * millimeter,
+                        CenterY: top - (p.YMm + p.HeightMm / 2) * millimeter,
+                        p.RotationDegrees,
+                        p.GroupName)).ToList();
+
+                    return _fillerLibrary.Import(mapped, ((CorelLayerAdapter)layer).Native);
                 });
         }
 
@@ -342,13 +469,13 @@ namespace PXToolBoxDev
         private void OnToggleFreeHand(object sender, RoutedEventArgs e) =>
             RunOnSelection("Alternar Mão Livre", ws => _sisboltMarking.Toggle(ws.ActiveSelection, SisboltMarking.FreeHand));
 
-        private void OnNestRotationInherit(object sender, RoutedEventArgs e) => SetNestRotation(null);
         private void OnNestRotationFixed(object sender, RoutedEventArgs e) => SetNestRotation(ContourNester.Rotations.None);
         private void OnNestRotationHalfTurn(object sender, RoutedEventArgs e) => SetNestRotation(ContourNester.Rotations.HalfTurn);
         private void OnNestRotationQuarterTurns(object sender, RoutedEventArgs e) => SetNestRotation(ContourNester.Rotations.QuarterTurns);
+        private void OnNestRotationFree(object sender, RoutedEventArgs e) => SetNestRotation(ContourNester.Rotations.FreeAngle);
 
-        private void SetNestRotation(ContourNester.Rotations? rotation) =>
-            RunOnSelection("Giro no encaixe", ws => _nestRotation.Apply(ws.ActiveSelection, rotation));
+        private void SetNestRotation(ContourNester.Rotations rotation) =>
+            RunOnSelection("Giro no encaixe", ws => _nestRotation.Toggle(ws.ActiveSelection, rotation));
 
         /// <summary>Tolerância da conferência convertida para a unidade do documento (como o
         /// MoldMotor: nunca comparar coordenadas de página contra um valor em mm).</summary>
@@ -361,6 +488,9 @@ namespace PXToolBoxDev
 
         private void OnCreateSingleItemGroup(object sender, RoutedEventArgs e) =>
             RunOnSelection("Criar grupo com item único", ws => _singleItemGroup.CreateGroup(ws.ActiveSelection));
+
+        private void OnConvertTextToCurves(object sender, RoutedEventArgs e) =>
+            RunOnSelection("Converter texto em curvas", ws => _textToCurves.ConvertSelection(ws.ActiveSelection));
 
         /// <summary>Lê a seleção (dois objetos) e abre a janela de confirmação; só o Salvar dela
         /// altera o documento, num único Ctrl+Z (as duas escritas no mesmo grupo de comando).</summary>

@@ -18,6 +18,30 @@ namespace PXToolBox.Outputs.Tools
     /// </summary>
     public sealed class CodeToggleService
     {
+        /// <summary>Estado do botão do código para a seleção atual — ativo quando o nome do
+        /// objeto já É o código curto (ex.: "NO"), exatamente o que <see cref="Toggle"/> alterna.
+        /// Mesmos estados de <see cref="StandardSizeSelectionState"/> usados pelas marcações do
+        /// SISBolt e pelo Tamanho Padrão. Falha de leitura em qualquer objeto → Unknown (nunca
+        /// "inativo").</summary>
+        public StandardSizeSelectionState InspectSelection(ICorelSelection? selection, ObjectCode code)
+        {
+            if (selection == null || selection.Count == 0)
+                return StandardSizeSelectionState.Unavailable;
+
+            int active;
+            try
+            {
+                active = selection.Shapes.Count(shape => shape.Name == code.ShortCode);
+            }
+            catch (System.Exception)
+            {
+                return StandardSizeSelectionState.Unknown;
+            }
+
+            if (active == 0) return StandardSizeSelectionState.NoneMarked;
+            return active == selection.Count ? StandardSizeSelectionState.AllMarked : StandardSizeSelectionState.Mixed;
+        }
+
         public OperationResult Toggle(ICorelSelection selection, ObjectCode code)
         {
             if (selection.Count == 0)

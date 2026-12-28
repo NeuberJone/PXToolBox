@@ -78,5 +78,27 @@ namespace PXToolBox.Tests
             Assert.True(result.IsSuccess);
             Assert.Contains(larger, layer.ShapesList); // maior que a base: nunca absorvido
         }
+
+        [Fact]
+        public void GroupOverlapping_FormsOneGroupPerOverlappingSet_WhenThePageHasSeveral()
+        {
+            // O laço percorre a página inteira, não só o primeiro par encontrado (docs do serviço:
+            // "para cada par" e "a cada conjunto formado") — nunca testado com mais de um conjunto.
+            var page = new FakePage();
+            var layer = (FakeLayer)page.CreateLayer("L1");
+
+            layer.AddShape(new FakeShape { CenterX = 0, CenterY = 0, Width = 10, Height = 10 });
+            layer.AddShape(new FakeShape { CenterX = 0, CenterY = 0, Width = 10, Height = 10 });
+            layer.AddShape(new FakeShape { CenterX = 100, CenterY = 100, Width = 5, Height = 5 });
+            layer.AddShape(new FakeShape { CenterX = 100, CenterY = 100, Width = 5, Height = 5 });
+
+            var service = new IntersectGroupService();
+            var result = service.GroupOverlapping(page, DocumentUnit.Millimeter);
+
+            Assert.True(result.IsSuccess);
+            Assert.Equal(2, result.Value);
+            Assert.Equal(2, layer.ShapesList.Count); // dois grupos, nenhum objeto solto
+            Assert.All(layer.ShapesList, s => Assert.Equal(2, s.Shapes.Count)); // cada grupo só com o par dele, nunca misturados
+        }
     }
 }

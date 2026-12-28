@@ -45,7 +45,18 @@
 - [x] Modo rolo/folhas, organização por linhas, blocos e camadas.
 - [~] Distância entre blocos e legendas (dev.119): smoke real pendente.
 - [~] Verificar casos extremos: grupos, camadas ocultas, objetos complexos, rotação, sobreposição, margem, contorno e Undo.
-- [ ] Definir métricas repetíveis de aproveitamento, tempo de cálculo e viabilidade da montagem.
+      **Grupos/objetos complexos (automatizado, 2026-11-17)**: `NestingService.ReadContours`/`Collect` já somava
+      grupo dentro de grupo e caía pela caixa em grupo vazio ou maior que `MaximumOutlineObjects` (400 objetos)
+      — comportamento certo, mas **nenhum teste cobria isso** até agora; 3 testes novos em
+      `ContourNestingServiceTests` confirmam (nenhuma mudança de comportamento). Rotação/sobreposição/margem/
+      contorno: já bem cobertos (`ContourNesterTests`/`RectangleNesterTests`/`NestRotationTests`). **Camadas
+      ocultas e Undo real: sem teste, precisam de Corel** — ver `docs/ARCHITECTURE.md`, 98.
+- [x] Distância entre peças a partir do contorno aplicado (Shape.Outline), não só do caminho interno —
+      relato do usuário (2026-11-18): peça com contorno "Fora"/"Centralizado" (ex.: linha de corte a
+      laser) podia ficar com a borda real mais perto do pedido, ou colada. `NestingService.ReadOutwardMarginMm`
+      soma automaticamente a maior extensão encontrada à distância, nos dois encaixes — ver
+      `docs/ARCHITECTURE.md`, 101. Testes automatizados; smoke real no Corel ainda pendente.
+- [x] Métricas repetíveis de aproveitamento, tempo de cálculo e viabilidade da montagem — já implementadas e exibidas no relatório (`NestingWindow`), não apenas disponíveis internamente: aproveitamento (`ContourNestResult.Utilization`/`RectangleNestResult.Utilization`, determinístico — ver `ManyPieces_NeverOverlap_StayInside_AndRepeatTheSameResult`/equivalente pelo contorno), tempo de busca (`NestSearchResult.Seconds`, linha "Busca: X de Y ordem(ns) testada(s) em Z,Z s"), e viabilidade (lista "Não couberam"/"Unplaced", mensagem com o tamanho da maior peça quando nada cabe). Item estava marcado `[ ]` por engano — corrigido em 2026-11-17 após conferência direta no código (sem Corel, sem mudança de comportamento).
 
 ### Slice — entregas já documentadas
 
@@ -60,16 +71,23 @@
 
 > **dev.120 (2026-11-16)** — implementado e testado automaticamente; **smoke no Corel pendente (4bb)**. Ver `docs/ARCHITECTURE.md`, 88.
 
-- [~] Com objetos selecionados, definir **Herdar do tecido**, **Fixo 0°**, **0°/180°**, **0°/90°/180°/270°** — Montagem › "Giro no encaixe". Ângulos personalizados: não (o motor só tem 0/90/180/270).
-- [~] Aplicar a múltiplos objetos; consultar seleção com valores mistos (botão ativo/borda); "Herdar do tecido" remove o override.
+- [~] Com objetos selecionados, definir **Não girar**, **Girar 180°**, **Girar 90°**, **Não travar ângulo** — Montagem › "Giro no encaixe" ("Herdar do tecido" removido a pedido do usuário, dev.123). Ângulos personalizados: **sim**, desde dev.124 — "Não travar ângulo" testa 15° em 15° (24 ângulos) pelo contorno; pela caixa, degrada para o mesmo que "Girar 90°" (giro contínuo não ajuda bounding box). Smoke real pendente (`docs/mvp-smoke-test.md`, 4bf).
+- [~] Aplicar a múltiplos objetos; consultar seleção com valores mistos (botão ativo/borda). Botão "Herdar do tecido" removido a pedido do usuário (dev.123) — hoje não há botão que volte uma peça marcada a herdar do tecido pelo painel (o serviço ainda aceita `null`, só não é mais chamado por nenhum botão).
 - [~] Gravar em propriedade persistente **namespaced** (`PXTOOLBOX_NEST_ROTATION`), pela mesma infraestrutura do Tamanho Padrão, sem tocar nas outras entradas (teste automatizado).
 - [~] Manter Tamanho Padrão, Mão Livre e rotação independentes e simultâneos (teste automatizado; Corel: sonda COM).
 - [~] Regra: **peça → padrão do tecido**, sempre cortada pelo **máximo que o tecido aceita**. Decisão do usuário: o tecido é o perfil salvo do encaixe (tecidos não se misturam), então o "padrão geral" são os campos da janela. Os giros são aninhados: a interseção nunca fica vazia.
 - [x] Referencial dos ângulos: **0° = a peça como está desenhada** (decisão do usuário, 2026-11-16); girar nunca espelha.
 - [~] Processar **todas as peças no mesmo mapa** com giros diferentes, quantidades e grupos (testes pela caixa e pelo contorno).
 - [~] Preservar metadados ao salvar/reabrir: **conferido por COM** num documento de teste (Duplicate e salvar/reabrir). Copiar/colar entre arquivos: **não verificado** (smoke 4bb).
-- [ ] Adicionar perfis opcionais por tipo de peça, **sem depender do nome** para inferir propriedades.
-- [ ] Exibir indicação não imprimível da configuração e orientação escolhida na prévia (hoje: o relatório lista as peças com giro próprio e as limitadas; giradas aparecem em laranja).
+- [x] Perfis opcionais por tipo de peça: fechado em 2026-11-17. Motor (`NestRotations.Effective`/`Resolve`
+      com 3ª camada peça → tipo → tecido, `PieceTypeRotationProfile`), marcação por PROPRIEDADE
+      (`PieceTypeMarkingService`, `PXTOOLBOX_PIECE_TYPE` — nunca pelo nome, resolvendo a frase do roadmap),
+      tela (`NestingWindow`, Expander "Giro por tipo de peça (opcional)", 6 combos), persistência
+      (`NestingProfile.PieceTypeRotations`, `NestingProfileStore`) e o fio completo até os 2 call sites de
+      `NestRotations.Resolve` em `NestingWindow.xaml.cs`. 100% testado (unitário + janela real em thread STA).
+      **Nenhum smoke test real no Corel** — ver `docs/ARCHITECTURE.md`, 95/96/97, e `docs/mvp-smoke-test.md`,
+      §4bg.
+- [x] Indicação não imprimível da configuração e orientação escolhida na prévia — já implementada (`NestingWindow`, prévia do encaixe pelo contorno): peça girada (qualquer ângulo, inclusive os 15° em 15° do giro livre) aparece em laranja na prévia; a dica (tooltip) de cada peça mostra o ângulo exato ("girada 37°"); o relatório em texto lista as peças com giro próprio e avisa quais o tecido limitou. Tudo só na prévia dentro do painel (não desenha nada no documento do Corel — não imprime). Item estava marcado `[ ]` por engano, igual ao das métricas — corrigido em 2026-11-17 após conferência direta no código.
 - [~] Testar combinações válidas/inválidas e limite do tecido (automatizado); Undo e cancelamento no Corel: smoke 4bb.
 
 **Gate:** uma montagem mista real otimizada corretamente, sem orientação proibida, com metadados preservados.
@@ -77,13 +95,13 @@
 ## 3 — P1: arquitetura e organização do repositório
 
 - [x] Fazer **auditoria somente leitura** de soluções/projetos, referências, COM, WPF, net48/net8, testes, scripts, instalador, ListForge e Nexor — [architecture-audit.md](architecture-audit.md) (2026-11-16).
-- [~] Produzir mapa de dependências atual × proposto e plano de migração com riscos e rollback — plano C1–C5 em [architecture-audit.md](architecture-audit.md), aguardando aprovação.
-- [ ] Reorganizar **primeiro** documentação e arquivos auxiliares; **depois** projetos, em mudanças pequenas.
-- [ ] Separar motores puros de adaptadores Corel quando o acoplamento real justificar a extração.
-- [ ] Não criar projetos/repositórios vazios para simular arquitetura; evitar dependências circulares e duplicação de regras.
-- [ ] Preservar GUIDs, identidades DEV/comercial, paths críticos, carregamento COM, referências e instaladores.
-- [ ] Manter PXToolBox, ListForge, Nexor e MoldMotor independentes; MoldMotor e PX Moldes evoluem separadamente.
-- [ ] Exigir build/testes/smoke por etapa e aprovação antes de mover projetos sensíveis.
+- [x] Produzir mapa de dependências atual × proposto e plano de migração com riscos e rollback — plano C1–C5 em [architecture-audit.md](architecture-audit.md), **executado**: C1 (dev.121), C2 (dev.122), C3 e C4 (sem versão dev numerada, só reorganização de arquivos), C5 (índice em `ARCHITECTURE.md`). Smoke real no Corel de C3 (abrir o painel e um botão de cada seção) e C4 (configurações do ListForge e do Nexor) ainda **pendente** — ver `architecture-audit.md` tabela da seção 4.
+- [ ] Reorganizar **primeiro** documentação e arquivos auxiliares; **depois** projetos, em mudanças pequenas. (`Integrations/` já reorganizado em `Config/`/`Contracts/` por C4; reorganização de `docs/` ainda não iniciada além do índice C5.)
+- [x] Separar motores puros de adaptadores Corel quando o acoplamento real justificar a extração — já existe hoje (Core × Outputs × host/Corel, sem ciclos); auditoria confirmou que extrair novos projetos não traz ganho sem um segundo consumidor real.
+- [x] Não criar projetos/repositórios vazios para simular arquitetura; evitar dependências circulares e duplicação de regras — auditoria não achou projetos vazios nem ciclos.
+- [x] Preservar GUIDs, identidades DEV/comercial, paths críticos, carregamento COM, referências e instaladores — cobertos por `PackagingIntegrityTests`; nenhum achado da auditoria.
+- [x] Manter PXToolBox, ListForge, Nexor e MoldMotor independentes; MoldMotor e PX Moldes evoluem separadamente — auditoria não achou nenhuma referência ao MoldMotor no código do PX.
+- [~] Exigir build/testes/smoke por etapa e aprovação antes de mover projetos sensíveis — C1/C2 com build+testes reais; C3/C4 com build+testes reais mas **sem smoke no Corel** (pendente, ver acima).
 
 **Gate:** nenhuma mudança funcional ou regressão de instalação; arquitetura testável sem Corel quando aplicável.
 
@@ -91,16 +109,16 @@
 
 ### Contratos e rastreabilidade
 
-- [ ] Contratos versionados: referência de pedido, cliente, peças, tamanhos, quantidades, tecido, arte, revisão, mapa, origem e identificadores idempotentes.
+- [ ] Contratos versionados: referência de pedido, cliente, peças, tamanhos, quantidades, tecido, arte, revisão, mapa, origem e identificadores idempotentes. **Adiado nesta entrega**: o Nexor não tem hoje conceito de pedido/cliente formal (só texto livre do nome do arquivo — `docs/integrations/nexor-order-context.md`); `AGENTS.md` proíbe infraestrutura de integração genérica antes de necessidade concreta. Decisão do usuário: escopar só o PX Validator agora.
 - [ ] ListForge interpreta lista; Assembly monta; Nesting posiciona; Nexor controla execução/consumo. Sem acesso cruzado direto aos bancos.
 - [ ] Interface local-first para troca e recuperação de falhas, compatível com versões diferentes.
 
 ### PX Validator MVP
 
-- [ ] Conferir peças/tamanhos ausentes, quantidades divergentes, nomes/números fora da área, fontes, PowerClips vazios, elementos fora do mapa, duplicatas e tecido incompatível.
-- [ ] Separar erro impeditivo, aviso e informação; perfis configuráveis por processo.
-- [ ] Relatório navegável por objeto com justificativa e correção sugerida.
-- [ ] Validar antes da montagem/exportação; permitir revisão do operador e registrar exceções.
+- [x] Conferir peças/tamanhos ausentes, quantidades divergentes, nomes/números fora da área, fontes, PowerClips vazios, elementos fora do mapa, duplicatas e tecido incompatível — `PxValidatorService` (`src/PXToolBox.Outputs/Tools`), 8 checks. Implementado e testado automaticamente (net48 1049/1049, net8.0 533/533); **smoke real no Corel ainda pendente** (`docs/mvp-smoke-test.md` §4bs).
+- [x] Separar erro impeditivo, aviso e informação; perfis configuráveis por processo — `FindingSeverity` (Blocking/Warning/Info); perfil único implícito por máquina (`PxValidatorSettingsStore`), não múltiplos perfis nomeados (sem necessidade concreta ainda).
+- [x] Relatório navegável por objeto com justificativa e correção sugerida — `PxValidatorWindow`: grid + filtro + Anterior/Próximo, clique seleciona o objeto no Corel, cada achado tem mensagem e sugestão.
+- [~] Validar antes da montagem/exportação; permitir revisão do operador e registrar exceções — revisão do operador sim (edita quantidade esperada, corrige e roda de novo); **registrar exceções não implementado** (fora do escopo do MVP aprovado; promover se aparecer necessidade concreta).
 
 **Gate:** erros reais detectados antes de gerar material, com falsos positivos controlados.
 

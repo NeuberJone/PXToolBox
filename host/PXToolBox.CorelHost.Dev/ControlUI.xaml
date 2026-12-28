@@ -459,7 +459,7 @@
                 <Grid>
                     <TextBox x:Name="ToolFilterBox" TextChanged="OnToolFilterChanged" KeyDown="OnToolFilterKeyDown"
                              AutomationProperties.Name="Buscar ferramenta"
-                             ToolTip="Digite parte do nome ou do que a ferramenta faz (ex.: régua, camada, logo). Só ficam as ferramentas com todas as palavras; acentos e maiúsculas não importam." />
+                             ToolTip="Digite parte do nome ou do que a ferramenta faz (ex.: régua, camada, logo). Só ficam as ferramentas com todas as palavras; acentos e maiúsculas não importam. Botão direito num resultado: Adicionar/Remover dos favoritos." />
                     <TextBlock x:Name="ToolFilterHint" Text="Buscar ferramenta…" Style="{StaticResource Px.MutedText}"
                                Margin="8,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False" />
                 </Grid>
@@ -553,24 +553,28 @@
                             ToolTip="Arruma as peças selecionadas (cada objeto ou grupo) na página ou num rolo de largura fixa, sem sobrepor: pela caixa (rápido) ou pelo contorno real (aproveita recortes e furos). Margem e distância em cm, giro opcional. Mostra a prévia com o aproveitamento e, ao confirmar, move as peças. Ctrl+Z desfaz.">
                         <TextBlock Text="Encaixar peças…" TextWrapping="Wrap" />
                     </Button>
+                    <Button Click="OnOpenTecidos" AutomationProperties.AutomationId="assembly.tecidos-filler"
+                            ToolTip="Cadastra os tecidos que aceitam peça tampa-buraco (sobras pequenas reaproveitadas de montagens anteriores) e o arquivo .cdr com a reserva dessas peças — usado por &quot;Encaixar peças&quot; pra tentar melhorar o aproveitamento preenchendo sobras.">
+                        <TextBlock Text="Tecidos (peças tampa-buraco)…" TextWrapping="Wrap" />
+                    </Button>
                     <!-- Giro de cada peça no encaixe (NestRotationService): o botão da opção que a seleção tem fica
                          ativo; misto = só parte das peças. Cada clique é um Ctrl+Z. -->
                     <TextBlock Text="Giro no encaixe (peças selecionadas):" Style="{StaticResource Px.SectionLabel}" TextWrapping="Wrap" />
-                    <Button x:Name="NestRotationInheritButton" Click="OnNestRotationInherit" AutomationProperties.AutomationId="assembly.nest-rotation.inherit"
-                            Style="{StaticResource Px.StateButton}">
-                        <TextBlock Text="Herdar do tecido" TextWrapping="Wrap" />
-                    </Button>
                     <Button x:Name="NestRotationFixedButton" Click="OnNestRotationFixed" AutomationProperties.AutomationId="assembly.nest-rotation.fixed"
                             Style="{StaticResource Px.StateButton}">
-                        <TextBlock Text="Não girar (só 0°)" TextWrapping="Wrap" />
+                        <TextBlock Text="Não girar" TextWrapping="Wrap" />
                     </Button>
                     <Button x:Name="NestRotationHalfTurnButton" Click="OnNestRotationHalfTurn" AutomationProperties.AutomationId="assembly.nest-rotation.half-turn"
                             Style="{StaticResource Px.StateButton}">
-                        <TextBlock Text="Girar 0° e 180°" TextWrapping="Wrap" />
+                        <TextBlock Text="Girar 180°" TextWrapping="Wrap" />
                     </Button>
                     <Button x:Name="NestRotationQuarterTurnsButton" Click="OnNestRotationQuarterTurns" AutomationProperties.AutomationId="assembly.nest-rotation.quarter-turns"
                             Style="{StaticResource Px.StateButton}">
-                        <TextBlock Text="Girar 90° em 90°" TextWrapping="Wrap" />
+                        <TextBlock Text="Girar 90°" TextWrapping="Wrap" />
+                    </Button>
+                    <Button x:Name="NestRotationFreeButton" Click="OnNestRotationFree" AutomationProperties.AutomationId="assembly.nest-rotation.free"
+                            Style="{StaticResource Px.StateButton}">
+                        <TextBlock Text="Não travar ângulo" TextWrapping="Wrap" />
                     </Button>
                     <Button Click="OnResetRotation" AutomationProperties.AutomationId="grid.sisbolt.reset-rotation"
                             ToolTip="Deixa cada objeto selecionado com rotação 0° sem mudar a aparência. Retângulo e elipse girados viram curva; grupo girado é refeito com os mesmos objetos, na mesma ordem. Nome e marcações (Tamanho Padrão, Esticar…) são mantidos. Texto e bitmap não são alterados. Se a geometria não ficar igual, o objeto volta a ser como era. Desfazível com Ctrl+Z.">
@@ -580,9 +584,24 @@
                             ToolTip="Coloca o objeto selecionado (fora de grupos) sozinho dentro de um grupo novo: o objeto continua o mesmo, com as mesmas propriedades; o grupo vai para a frente e fica selecionado. Desfazível com Ctrl+Z.">
                         <TextBlock Text="Criar grupo com item único" TextWrapping="Wrap" />
                     </Button>
+                    <Button Click="OnConvertTextToCurves" AutomationProperties.AutomationId="grid.sisbolt.text-to-curves"
+                            ToolTip="Converte todo texto da seleção em curvas, descendo em grupos e PowerClips — o texto não precisa estar selecionado diretamente. Nome e marcações (Tamanho Padrão, Esticar…) são mantidos. Objetos que não são texto na seleção não são alterados. Desfazível com Ctrl+Z.">
+                        <TextBlock Text="Converter texto em curvas" TextWrapping="Wrap" />
+                    </Button>
                     <Button Click="OnAutomaticHorizontalAlignment" AutomationProperties.AutomationId="grid.sisbolt.auto-horizontal-alignment"
                             ToolTip="Com dois objetos selecionados: mostra qual será alinhado e qual é a referência (dá para trocar e dar zoom na referência) e grava o vínculo de alinhamento (o mesmo identificador nos dois). Não move nada agora.">
                         <TextBlock Text="Alinhamento horizontal automático…" TextWrapping="Wrap" />
+                    </Button>
+                </StackPanel>
+            </Expander>
+
+            <!-- "PX Validator" (MVP, roadmap mestre item 4): confere a página ativa por erros comuns
+                 de produção antes de montar/exportar. Só leitura — a janela é quem roda a validação. -->
+            <Expander x:Name="ValidationSection" Header="Validação" IsExpanded="False">
+                <StackPanel>
+                    <Button Click="OnOpenValidator" AutomationProperties.AutomationId="validation.run"
+                            ToolTip="Confere a página ativa por erros comuns antes de montar/exportar: peças/tamanhos ausentes, quantidade divergente, nomes/números fora da área, fontes fora da lista aprovada, PowerClips vazios, elementos fora do mapa, duplicatas e tecido não cadastrado. Só leitura — nunca altera o documento.">
+                        <TextBlock Text="Validar documento (PX Validator)…" TextWrapping="Wrap" />
                     </Button>
                 </StackPanel>
             </Expander>
@@ -619,6 +638,12 @@
                     <Button Click="OnMoldValidate" AutomationProperties.AutomationId="molds.validate"
                             ToolTip="Confere os grupos de tamanho da página ativa e mostra um relatório: peça não reconhecida, logo repetido, o mesmo L1, L2… em peças diferentes, numeração trocada entre tamanhos (comparando com o tamanho que tem mais logos), logo que falta ou fora do lugar, tamanho repetido, sem TAG ou sem laser. Não altera nada.">
                         <TextBlock Text="Validar molde" TextWrapping="Wrap" />
+                    </Button>
+                    <Separator />
+                    <TextBlock Text="Nomear ribana (peça selecionada):" Style="{StaticResource Px.SectionLabel}" TextWrapping="Wrap" />
+                    <Button Click="OnNameRibana" AutomationProperties.AutomationId="molds.name-ribana"
+                            ToolTip="Selecione a peça (um único objeto). Duplica a peça, cria um texto centralizado com o nome da pasta do documento (.cdr) — branco com contorno preto — redimensionado proporcionalmente até ficar 1 cm menor que a peça (na dimensão que isso exigir primeiro) —, agrupa os dois (peça duplicada + texto novo) e nomeia o grupo com esse mesmo nome. A peça original não é alterada. Documento precisa estar salvo numa pasta. Desfazível com Ctrl+Z.">
+                        <TextBlock Text="Nomear ribana" TextWrapping="Wrap" />
                     </Button>
                     <Separator />
                     <TextBlock Text="Duplicar peça (grupos de tamanho selecionados) — nome da cópia:" Style="{StaticResource Px.SectionLabel}" TextWrapping="Wrap" />
@@ -685,13 +710,17 @@
                     <TextBlock Text="Alternar na seleção atual (NO = Nome, NU = Número, AP = Apelido, TS = Tipo sanguíneo):"
                                Style="{StaticResource Px.SectionLabel}" TextWrapping="Wrap" />
                     <UniformGrid Columns="2" Rows="2">
-                        <Button Content="NO" Click="OnToggleNo" AutomationProperties.AutomationId="codes.toggle-no" Margin="0,2,2,2" HorizontalContentAlignment="Center"
+                        <Button x:Name="ToggleNoButton" Content="NO" Click="OnToggleNo" AutomationProperties.AutomationId="codes.toggle-no" Margin="0,2,2,2" HorizontalContentAlignment="Center"
+                                Style="{StaticResource Px.StateButton}"
                                 ToolTip="Alterna o nome dos objetos de texto selecionados entre o código 'NO' e 'Texto Nome'." />
-                        <Button Content="NU" Click="OnToggleNu" AutomationProperties.AutomationId="codes.toggle-nu" Margin="2,2,0,2" HorizontalContentAlignment="Center"
+                        <Button x:Name="ToggleNuButton" Content="NU" Click="OnToggleNu" AutomationProperties.AutomationId="codes.toggle-nu" Margin="2,2,0,2" HorizontalContentAlignment="Center"
+                                Style="{StaticResource Px.StateButton}"
                                 ToolTip="Alterna o nome dos objetos de texto selecionados entre o código 'NU' e 'Texto Número'." />
-                        <Button Content="AP" Click="OnToggleAp" AutomationProperties.AutomationId="codes.toggle-ap" Margin="0,2,2,2" HorizontalContentAlignment="Center"
+                        <Button x:Name="ToggleApButton" Content="AP" Click="OnToggleAp" AutomationProperties.AutomationId="codes.toggle-ap" Margin="0,2,2,2" HorizontalContentAlignment="Center"
+                                Style="{StaticResource Px.StateButton}"
                                 ToolTip="Alterna o nome dos objetos de texto selecionados entre o código 'AP' e 'Texto Apelido'." />
-                        <Button Content="TS" Click="OnToggleTs" AutomationProperties.AutomationId="codes.toggle-ts" Margin="2,2,0,2" HorizontalContentAlignment="Center"
+                        <Button x:Name="ToggleTsButton" Content="TS" Click="OnToggleTs" AutomationProperties.AutomationId="codes.toggle-ts" Margin="2,2,0,2" HorizontalContentAlignment="Center"
+                                Style="{StaticResource Px.StateButton}"
                                 ToolTip="Alterna o nome dos objetos de texto selecionados entre o código 'TS' e 'Texto Tipo Sanguíneo'." />
                     </UniformGrid>
                     <Separator />
@@ -802,12 +831,31 @@
                         <TextBlock Text="Voltar ao padrão original" TextWrapping="Wrap" />
                     </Button>
                     <Separator />
+                    <!-- Nomenclatura do arquivo salvo por Preparar Escudo/Bandeira/Faixa: Pedido (padrão
+                         atual, com "Nome do layout") ou Reposição ("OperadorENumeroDaReposição -
+                         <Tecido>.cdr" — operador e número ficam de fora de propósito, o usuário renomeia
+                         depois; tecido vem do contexto de produção carregado). Não é salva em
+                         configuração — mesmo contrato dos demais campos desta seção. -->
+                    <CheckBox x:Name="ReplacementModeCheckBox" Margin="0,4,0,0"
+                              Checked="OnReplacementModeChanged" Unchecked="OnReplacementModeChanged"
+                              AutomationProperties.AutomationId="output.replacement-mode"
+                              ToolTip="Desmarcado (Pedido): nome do arquivo igual ao atual — &quot;&lt;saída&gt;.cdr&quot; ou &quot;&lt;saída&gt; - &lt;layout&gt;.cdr&quot;. Marcado (Reposição): nome fixo &quot;OperadorENumeroDaReposição - &lt;Tecido&gt;.cdr&quot; — você troca &quot;OperadorENumeroDaReposição&quot; pelo operador e número reais ao renomear o arquivo depois. Tecido vem do contexto de produção carregado (seção Produção); sem contexto ou sem tecido informado, usa a palavra &quot;Tecido&quot;.">
+                        <TextBlock Text="Modo Reposição (nome do arquivo: OperadorENumeroDaReposição - Tecido)" TextWrapping="Wrap" />
+                    </CheckBox>
+                    <TextBlock x:Name="ReplacementModePreviewText" Style="{StaticResource Px.MutedText}" Margin="0,0,0,4" TextWrapping="Wrap" />
+                    <Separator />
                     <Button Content="Preparar Escudo" Click="OnPrepareShield" AutomationProperties.AutomationId="output.prepare-shield"
-                            ToolTip="Prepara e salva a saída 'Escudo' usando o layout e a pasta acima." />
+                            ToolTip="Prepara e salva a saída 'Escudo'. Nome do arquivo segue o modo Pedido/Reposição acima." />
                     <Button Content="Preparar Bandeira" Click="OnPrepareFlag" AutomationProperties.AutomationId="output.prepare-flag"
-                            ToolTip="Prepara e salva a saída 'Bandeira' usando o layout e a pasta acima." />
+                            ToolTip="Prepara e salva a saída 'Bandeira'. Nome do arquivo segue o modo Pedido/Reposição acima." />
                     <Button Content="Preparar Faixa de Capitão" Click="OnPrepareCaptainSash" AutomationProperties.AutomationId="output.prepare-captain-sash"
-                            ToolTip="Prepara e salva a saída 'Faixa De Capitão' usando o layout e a pasta acima." />
+                            ToolTip="Prepara e salva a saída 'Faixa De Capitão'. Nome do arquivo segue o modo Pedido/Reposição acima." />
+                    <Separator />
+                    <TextBlock Text="Exportar imagem em alta resolução (cada objeto/grupo vira um arquivo):" Style="{StaticResource Px.SectionLabel}" TextWrapping="Wrap" />
+                    <Button Content="Exportar" Click="OnExportImage" AutomationProperties.AutomationId="output.export-image"
+                            ToolTip="Abre a janela de exportação no início (etapa 1 de 3: fonte, formato e pasta) — formato (JPEG, PNG, PDF, EPS, TIFF), modo de cor, DPI e pasta. Cada objeto/grupo da seleção atual (ou da página ativa) vira um arquivo, no tamanho físico real × o DPI escolhido — pensado para peças de formato grande (ex.: 1,75 × 10 m), onde o Exportar do Corel costuma reduzir o tamanho da imagem." />
+                    <Button Content="Exportar rápido" Click="OnExportImageQuick" AutomationProperties.AutomationId="output.export-image-quick"
+                            ToolTip="Abre a mesma janela já na última etapa (revisão), reusando formato/pasta/DPI/opções da última exportação — só quando já existe uma exportação anterior; sem ela, abre no início igual ao botão 'Exportar'." />
                 </StackPanel>
             </Expander>
 
@@ -829,6 +877,36 @@
                     <ComboBox x:Name="FromTypeCombo" />
                     <Button Content="Alterar tipo no documento inteiro" Click="OnChangeDocumentType" AutomationProperties.AutomationId="tools.piece-type.document"
                             ToolTip="Função original (Correcoes.RenomeiaTipoDePeca): percorre todas as páginas e camadas do documento e troca o tipo de peça de toda camada cujo nome comece pelo tipo de origem (ou qualquer tipo válido, se 'Tudo' estiver selecionado). Não depende de seleção nem de camada ativa." />
+
+                    <Separator Margin="0,8,0,8" />
+                    <!-- Marcação por propriedade (PieceTypeMarkingService), independente do nome — usada por
+                         "Giro no encaixe por tipo de peça" (docs/ARCHITECTURE.md, 95). O botão do tipo que a
+                         seleção tem fica ativo; misto = só parte das peças. Cada clique é um Ctrl+Z. -->
+                    <TextBlock Text="Marcar tipo de peça (grava na peça, nunca no nome):" Style="{StaticResource Px.SectionLabel}" TextWrapping="Wrap" />
+                    <Button x:Name="MarkPieceTypeCam1Button" Click="OnMarkPieceTypeCam1" AutomationProperties.AutomationId="tools.piece-type.mark.cam1"
+                            Style="{StaticResource Px.StateButton}">
+                        <TextBlock Text="Camisa Manga Curta" TextWrapping="Wrap" />
+                    </Button>
+                    <Button x:Name="MarkPieceTypeCam2Button" Click="OnMarkPieceTypeCam2" AutomationProperties.AutomationId="tools.piece-type.mark.cam2"
+                            Style="{StaticResource Px.StateButton}">
+                        <TextBlock Text="Camisa Manga Longa" TextWrapping="Wrap" />
+                    </Button>
+                    <Button x:Name="MarkPieceTypeReg1Button" Click="OnMarkPieceTypeReg1" AutomationProperties.AutomationId="tools.piece-type.mark.reg1"
+                            Style="{StaticResource Px.StateButton}">
+                        <TextBlock Text="Regata" TextWrapping="Wrap" />
+                    </Button>
+                    <Button x:Name="MarkPieceTypeCol1Button" Click="OnMarkPieceTypeCol1" AutomationProperties.AutomationId="tools.piece-type.mark.col1"
+                            Style="{StaticResource Px.StateButton}">
+                        <TextBlock Text="Colete" TextWrapping="Wrap" />
+                    </Button>
+                    <Button x:Name="MarkPieceTypeCal1Button" Click="OnMarkPieceTypeCal1" AutomationProperties.AutomationId="tools.piece-type.mark.cal1"
+                            Style="{StaticResource Px.StateButton}">
+                        <TextBlock Text="Calça" TextWrapping="Wrap" />
+                    </Button>
+                    <Button x:Name="MarkPieceTypeSho1Button" Click="OnMarkPieceTypeSho1" AutomationProperties.AutomationId="tools.piece-type.mark.sho1"
+                            Style="{StaticResource Px.StateButton}">
+                        <TextBlock Text="Short" TextWrapping="Wrap" />
+                    </Button>
                 </StackPanel>
             </Expander>
 
@@ -976,6 +1054,23 @@
                     BorderThickness="1" CornerRadius="4" Padding="6,4,6,4" Margin="0,0,0,6" Visibility="Collapsed">
                 <TextBlock x:Name="StatusText" TextWrapping="Wrap" />
             </Border>
+
+            <!-- Configurações: exportar/importar TODAS as configurações das ferramentas do PX
+                 Tool Box nesta máquina de uma vez (pedido do usuário, 2026-11-30) — ver
+                 PxSettingsPortability. Nunca precisa do ListForge Integrado aberto. -->
+            <Expander x:Name="SettingsSection" Header="Configurações" IsExpanded="False">
+                <StackPanel>
+                    <TextBlock TextWrapping="Wrap" Margin="0,0,0,8" Foreground="{StaticResource Px.TextMuted}" FontSize="11"
+                               Text="Exporta ou importa TODAS as configurações das ferramentas do PX Tool Box nesta máquina: perfis de &quot;Encaixar peças&quot;, moldes, tecidos (peças tampa-buraco), PX Validator, opções de &quot;Exportar imagem&quot;, favoritos e personalização do painel. Nunca inclui pastas/caminhos — só desta máquina." />
+                    <Button Click="OnExportPxSettings" AutomationProperties.AutomationId="settings.export">
+                        <TextBlock Text="Exportar configurações…" TextWrapping="Wrap" />
+                    </Button>
+                    <Button Click="OnImportPxSettings" AutomationProperties.AutomationId="settings.import" Margin="0,6,0,0">
+                        <TextBlock Text="Importar configurações…" TextWrapping="Wrap" />
+                    </Button>
+                    <TextBlock x:Name="PxSettingsStatusText" TextWrapping="Wrap" Margin="0,8,0,0" Foreground="{StaticResource Px.TextMuted}" FontSize="11" />
+                </StackPanel>
+            </Expander>
 
             <!-- Diagnóstico técnico: versão do CorelDRAW e estado de conexão — fora do
                  cabeçalho principal, recolhido por padrão. -->

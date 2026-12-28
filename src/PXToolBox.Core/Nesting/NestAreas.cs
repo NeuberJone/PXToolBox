@@ -256,6 +256,25 @@ namespace PXToolBox.Core.Nesting
             return new AreaNestResult<TResult, TItem>(areas, lefts, fills, unplaced.OrderBy(indexOf).ToList(), tops);
         }
 
+        /// <summary>Troca o nome de cada área por <paramref name="rename"/>(nome atual) — pedido do
+        /// usuário, 2026-11-27: prefixar um tecido (nome do perfil carregado) no nome do bloco
+        /// quando NÃO está separado por camada (<see cref="ByGroup"/> já prefixa pelo nome da
+        /// camada; isto cobre os outros modos — "Várias áreas"/"Rolo em folhas" sem nome digitado).
+        /// Mantém posições e preenchimentos; só os nomes mudam.</summary>
+        public static AreaNestResult<TResult, TItem> Rename<TResult, TItem>(AreaNestResult<TResult, TItem> result, Func<string, string> rename)
+        {
+            var renamed = new Dictionary<NestArea, NestArea>();
+            var areas = result.Areas.Select(area =>
+            {
+                var newArea = new NestArea(rename(area.Name), area.Width, area.Height);
+                renamed[area] = newArea;
+                return newArea;
+            }).ToList();
+
+            var fills = result.Fills.Select(f => new AreaFill<TResult>(renamed[f.Area], f.Left, f.Result, f.Top)).ToList();
+            return new AreaNestResult<TResult, TItem>(areas, result.Lefts, fills, result.Unplaced, result.Tops);
+        }
+
         private static void CheckGap(double gap)
         {
             if (!(gap >= 0 && gap <= MaximumGapMm))

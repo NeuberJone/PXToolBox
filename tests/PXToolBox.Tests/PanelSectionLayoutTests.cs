@@ -25,8 +25,8 @@ namespace PXToolBox.Tests
         // pelo fluxo de trabalho. Ids antigos inalterados.
         private static readonly string[] DefaultOrder =
         {
-            "favorites", "grid", "assembly", "molds", "codes", "layers",
-            "tools.objects", "tools.piece-type", "tools.measures", "output", "production", "lists", "diagnostics",
+            "favorites", "grid", "assembly", "validation", "molds", "codes", "layers",
+            "tools.objects", "tools.piece-type", "tools.measures", "output", "production", "lists", "settings", "diagnostics",
         };
 
         private static PanelSectionLayoutEntry E(string id, bool visible = true) => new PanelSectionLayoutEntry(id, visible);
@@ -40,7 +40,7 @@ namespace PXToolBox.Tests
 
             var layout = new PanelSectionLayout(dev72.Select(id => E(id)));
 
-            Assert.Equal(new[] { "favorites", "grid", "assembly", "molds", "codes", "layers", "output", "tools.piece-type", "tools.objects", "tools.measures", "lists", "production", "diagnostics" },
+            Assert.Equal(new[] { "favorites", "grid", "assembly", "validation", "molds", "codes", "layers", "output", "tools.piece-type", "tools.objects", "tools.measures", "lists", "settings", "production", "diagnostics" },
                 layout.Sections.Select(e => e.Id));
         }
 
@@ -66,7 +66,7 @@ namespace PXToolBox.Tests
                 E("tools.piece-type"), E("tools.objects"), E("tools.measures"),
             });
 
-            Assert.Equal(new[] { "grid", "assembly", "molds", "favorites", "codes", "layers", "output", "production", "lists", "diagnostics", "tools.piece-type", "tools.objects", "tools.measures" },
+            Assert.Equal(new[] { "grid", "assembly", "validation", "molds", "favorites", "codes", "layers", "output", "production", "lists", "settings", "diagnostics", "tools.piece-type", "tools.objects", "tools.measures" },
                 layout.Sections.Select(e => e.Id));
             Assert.True(layout.IsVisible("assembly"));
             Assert.False(layout.IsVisible("favorites"));
@@ -96,7 +96,7 @@ namespace PXToolBox.Tests
 
             Assert.False(layout.MoveUp("favorites"));
             Assert.True(layout.MoveUp("diagnostics"));
-            Assert.Equal("diagnostics", layout.Sections[11].Id);
+            Assert.Equal("diagnostics", layout.Sections[13].Id);
             Assert.False(layout.MoveDown("future.section"));
             Assert.True(layout.SetVisible("codes", false));
             Assert.False(layout.SetVisible("codes", false));
@@ -414,7 +414,7 @@ namespace PXToolBox.Tests
                 Click(Find<Button>(window, "Mover \"Diagnóstico\" para cima"));
 
                 Assert.True(window.TrySave());
-                Assert.Equal("diagnostics", saved!.Sections[11].Id);
+                Assert.Equal("diagnostics", saved!.Sections[13].Id);
                 Assert.Equal("", window.ErrorText);
                 window.Close();
             });
@@ -430,7 +430,7 @@ namespace PXToolBox.Tests
 
                 Assert.False(window.TrySave());
                 Assert.Contains("disco cheio", window.ErrorText);
-                Assert.Equal("lists", window.Draft.Sections[10].Id);
+                Assert.Equal("lists", window.Draft.Sections[11].Id);
                 window.Close();
             });
         }

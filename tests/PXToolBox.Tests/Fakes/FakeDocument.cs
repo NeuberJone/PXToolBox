@@ -13,11 +13,17 @@ namespace PXToolBox.Tests.Fakes
 
         public DocumentUnit? Unit { get; set; } = DocumentUnit.Centimeter;
 
-        /// <summary>Simula Document.ToUnits real (ver ICorelDocument.ConvertFromInches) —
+        /// <summary>Simula Document.ToUnits real (ver ICorelDocument.ConvertFromDocumentUnit) —
         /// identidade por padrão; testes que precisam simular uma conversão real sobrescrevem.</summary>
-        public System.Func<double, double> ConvertFromInchesFunc { get; set; } = inches => inches;
+        public System.Func<double, double> ConvertFromDocumentUnitFunc { get; set; } = value => value;
 
-        public double ConvertFromInches(double inches) => ConvertFromInchesFunc(inches);
+        public double ConvertFromDocumentUnit(double value) => ConvertFromDocumentUnitFunc(value);
+
+        /// <summary>Simula o inverso (ver ICorelDocument.ConvertToInches) — identidade por
+        /// padrão.</summary>
+        public System.Func<double, double> ConvertToInchesFunc { get; set; } = value => value;
+
+        public double ConvertToInches(double value) => ConvertToInchesFunc(value);
 
         public FakePage ActivePageFake { get; } = new FakePage();
 
@@ -72,6 +78,18 @@ namespace PXToolBox.Tests.Fakes
         public void ExportSelectionPng(string fullPath, int widthPixels, int heightPixels)
         {
             Exported.Add((fullPath, widthPixels, heightPixels));
+            if (ExportBytes != null) System.IO.File.WriteAllBytes(fullPath, ExportBytes);
+        }
+
+        /// <summary>Cada ExportSelectionAsImage, na ordem chamada.</summary>
+        public List<ImageExportSpec> ExportedImages { get; } = new List<ImageExportSpec>();
+
+        public List<string> ExportedImagePaths { get; } = new List<string>();
+
+        public void ExportSelectionAsImage(string fullPath, ImageExportSpec spec)
+        {
+            ExportedImagePaths.Add(fullPath);
+            ExportedImages.Add(spec);
             if (ExportBytes != null) System.IO.File.WriteAllBytes(fullPath, ExportBytes);
         }
     }

@@ -112,7 +112,7 @@ namespace PXToolBox.Tests
                 "layers.toggle-ma", "layers.toggle-fe", "layers.toggle-c", "layers.hide-selected", "layers.restore-last-hidden",
                 "output.prepare-new-grid", "output.prepare-new-mold",
             }, PanelToolCatalog.All.Take(10).Select(t => t.Id));
-            Assert.Equal(90, PanelToolCatalog.All.Count);
+            Assert.Equal(104, PanelToolCatalog.All.Count);
             Assert.Equal(PanelToolCatalog.All.Count, PanelToolCatalog.All.Select(t => t.Id).Distinct().Count());
             Assert.Equal(PanelToolCatalog.All.Count, PanelToolCatalog.All.Select(t => t.Label).Distinct().Count());
             Assert.Contains(PanelToolCatalog.All, t => t.Id == "tools.objects.group-intersection");
@@ -143,7 +143,7 @@ namespace PXToolBox.Tests
             Assert.All(PanelToolCatalog.All, t => Assert.True(t.Icon.IsRemoval || PanelToolCatalog.SectionBadges.ContainsKey(t.Section), t.Section));
             Assert.Equal(PanelToolCatalog.SectionBadges.Count, PanelToolCatalog.SectionBadges.Values.Distinct().Count());
             Assert.Equal("G", PanelToolCatalog.Find(PanelToolCatalog.GridPrepare)!.Badge);
-            Assert.Equal("Co", PanelToolCatalog.Find("codes.toggle-no")!.Badge);
+            Assert.Equal("Cd", PanelToolCatalog.Find("codes.toggle-no")!.Badge);
             Assert.Equal("Ca", PanelToolCatalog.Find(PanelToolCatalog.LayersToggleMa)!.Badge);
             Assert.Equal("PS", PanelToolCatalog.Find("output.prepare-shield")!.Badge);
             Assert.Equal("Pr", PanelToolCatalog.Find("production.open-nexor")!.Badge);
@@ -160,7 +160,7 @@ namespace PXToolBox.Tests
         {
             var sisbolt = PanelToolCatalog.All.Where(t => t.Id.StartsWith("grid.sisbolt.", StringComparison.Ordinal)).ToList();
 
-            Assert.Equal(6, sisbolt.Count);
+            Assert.Equal(7, sisbolt.Count);
             Assert.All(sisbolt, t => Assert.Equal("Montagem", t.Section));
             Assert.All(sisbolt, t => Assert.Equal("Mo", t.Badge));
             // Pedido do usuário: o que liga/desliga se chama "Alternar …", como o Tamanho Padrão.

@@ -142,6 +142,11 @@ namespace PXToolBox.Core.Nesting
             None,
             HalfTurn,
             QuarterTurns,
+
+            /// <summary>Sem trava de ângulo: o motor testa vários ângulos (não só 0/90/180/270),
+            /// ver <see cref="NestRotations.Angles"/>. Pela caixa (<see cref="RectangleNester"/>),
+            /// que não ganha nada com ângulo fora de 0/90/180/270, se comporta como <see cref="QuarterTurns"/>.</summary>
+            FreeAngle,
         }
 
         /// <param name="order">Ordem das peças (<see cref="NestOrders"/>); o padrão é a descrita acima.</param>
@@ -299,14 +304,25 @@ namespace PXToolBox.Core.Nesting
         private static bool Better(int bottom, int column, int bestBottom, int bestColumn) =>
             bottom < bestBottom || (bottom == bestBottom && column < bestColumn);
 
-        /// <summary>Gira em volta da origem, anti-horário NA TELA (Y para baixo): 90° leva (x, y) a (y, −x).</summary>
+        /// <summary>Gira em volta da origem, anti-horário NA TELA (Y para baixo): 90° leva (x, y) a (y, −x).
+        /// Múltiplo de 90° = exato (sem erro de ponto flutuante); qualquer outro ângulo (giro livre,
+        /// <see cref="Rotations.FreeAngle"/>) usa seno/cosseno.</summary>
         public static NestPoint Rotate(NestPoint point, int degrees) => (((degrees % 360) + 360) % 360) switch
         {
+            0 => point,
             90 => new NestPoint(point.Y, -point.X),
             180 => new NestPoint(-point.X, -point.Y),
             270 => new NestPoint(-point.Y, point.X),
-            _ => point,
+            var normalized => RotateFree(point, normalized),
         };
+
+        private static NestPoint RotateFree(NestPoint point, double degrees)
+        {
+            var radians = degrees * Math.PI / 180.0;
+            var cos = Math.Cos(radians);
+            var sin = Math.Sin(radians);
+            return new NestPoint(point.X * cos + point.Y * sin, point.Y * cos - point.X * sin);
+        }
 
         private static IReadOnlyList<IReadOnlyList<IReadOnlyList<NestPoint>>> Translate(
             IReadOnlyList<IReadOnlyList<IReadOnlyList<NestPoint>>> shapes, double dx, double dy) =>

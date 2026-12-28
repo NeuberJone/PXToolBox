@@ -112,9 +112,9 @@ namespace PXToolBox.Tests
             Assert.Contains("2 bloco(s) agrupado(s)", result.Message);
             var tactelBlock = Assert.Single(tactel.ShapesList.OfType<FakeShape>());
             var dryFitBlock = Assert.Single(dryFit.ShapesList.OfType<FakeShape>());
-            Assert.Equal("Bloco: Tactel — Rolo", tactelBlock.Name);
+            Assert.Equal("bloco_Tactel — Rolo", tactelBlock.Name);
             Assert.Equal(new[] { "Área: Tactel — Rolo (13 × 6 cm)", "P1", "P3" }, tactelBlock.ShapesList.Select(s => s.Name));
-            Assert.Equal("Bloco: Dry fit — Rolo", dryFitBlock.Name);
+            Assert.Equal("bloco_Dry fit — Rolo", dryFitBlock.Name);
             Assert.Equal(new[] { "Área: Dry fit — Rolo (13 × 6 cm)", "P2", "P4" }, dryFitBlock.ShapesList.Select(s => s.Name));
             Assert.Equal(150 + 30, Math.Min(shapes[1].CenterX, shapes[3].CenterX));   // Dry fit começa em 130 + 20
         }

@@ -37,11 +37,14 @@ namespace PXToolBoxDev
         private readonly StandardSizeService _standardSize = new StandardSizeService();
         private readonly SisboltMarkingService _sisboltMarking = new SisboltMarkingService();
         private readonly NestRotationService _nestRotation = new NestRotationService();
+        private readonly PieceTypeMarkingService _pieceTypeMarking = new PieceTypeMarkingService();
         private readonly SingleItemGroupService _singleItemGroup = new SingleItemGroupService();
         private readonly RotationResetService _rotationReset = new RotationResetService();
+        private readonly TextToCurvesService _textToCurves = new TextToCurvesService();
         private readonly LayerStandardService _layerStandard = new LayerStandardService();
         private readonly MoldToolsService _moldTools = new MoldToolsService(() => MoldSettingsStore.Load().Settings);
         private readonly MoldDefineService _moldDefine;
+        private readonly RibanaNamingService _ribanaNaming;
         private readonly MoldLogoPropagationService _moldLogos = new MoldLogoPropagationService(() => MoldSettingsStore.Load().Settings);
         private readonly MoldValidationService _moldValidation = new MoldValidationService(() => MoldSettingsStore.Load().Settings);
         private readonly TapeMeasureService _tapeMeasure = new TapeMeasureService();
@@ -86,6 +89,7 @@ namespace PXToolBoxDev
             // Margens da TAG (cm) na unidade do documento, como a distância do Distribuir (mm).
             _moldDefine = new MoldDefineService(() => MoldSettingsStore.Load().Settings,
                 cm => _app == null ? cm : _app.FromCentimeters(cm));
+            _ribanaNaming = new RibanaNamingService(cm => _app == null ? cm : _app.FromCentimeters(cm));
             MoldCopyDirectionCombo.ItemsSource = new[] { "À esquerda", "À direita", "Acima", "Abaixo" };
             MoldCopyDirectionCombo.SelectedIndex = 0;
             FromTypeCombo.ItemsSource = new[] { AnyTypeLabel }.Concat(PieceTypeCode.All.Select(p => p.Code)).ToList();
@@ -462,6 +466,7 @@ namespace PXToolBoxDev
                 [PanelSectionCatalog.Favorites] = FavoritesSection,
                 [PanelSectionCatalog.Grid] = GridSection,
                 [PanelSectionCatalog.Assembly] = AssemblySection,
+                [PanelSectionCatalog.Validation] = ValidationSection,
                 [PanelSectionCatalog.Molds] = MoldsSection,
                 [PanelSectionCatalog.Codes] = CodesSection,
                 [PanelSectionCatalog.Layers] = LayersSection,
@@ -471,6 +476,7 @@ namespace PXToolBoxDev
                 [PanelSectionCatalog.ToolsMeasures] = MeasuresSection,
                 [PanelSectionCatalog.Lists] = ListsSection,
                 [PanelSectionCatalog.Production] = ProductionSection,
+                [PanelSectionCatalog.Settings] = SettingsSection,
                 [PanelSectionCatalog.Diagnostics] = DiagnosticsSection,
             };
 
@@ -770,6 +776,11 @@ namespace PXToolBoxDev
                     var original = _favoriteSources[match.Id];
                     var shortcut = FavoriteShortcut.Create(original, match.Label, new TextBlock { Text = match.Label, TextWrapping = TextWrapping.Wrap }, original.Style);
                     AutomationProperties.SetAutomationId(shortcut, "filter." + match.Id);
+                    // Mesmo menu de "Adicionar/Remover dos favoritos" do botão original (ver
+                    // AttachFavoriteMenu) — pedido do usuário (2026-11-25): poder favoritar direto
+                    // do resultado da busca, sem precisar abrir a seção onde a ferramenta está.
+                    shortcut.ContextMenu = original.ContextMenu;
+                    ContextMenuService.SetShowOnDisabled(shortcut, true);
                     ToolFilterResults.Children.Add(shortcut);
                 }
             }
@@ -992,8 +1003,9 @@ namespace PXToolBoxDev
         }
 
         /// <summary>Mesmo tratamento do Tamanho Padrão para as marcações do SISBolt (Esticar,
-        /// Ignorar métricas, Mão Livre) — chamado junto com ele (seleção, conexão, depois de cada
-        /// operação). Atalhos dos Favoritos seguem o Tag do botão original.</summary>
+        /// Ignorar métricas, Mão Livre) e para os botões de código NO/NU/AP/TS (ativo = o objeto
+        /// selecionado já tem esse nome) — chamado junto com ele (seleção, conexão, depois de
+        /// cada operação). Atalhos dos Favoritos seguem o Tag do botão original.</summary>
         private void UpdateSisboltMarkingButtonStates()
         {
             ICorelSelection? selection = null;
@@ -1024,6 +1036,22 @@ namespace PXToolBoxDev
             ShowSelectionState(FreeHandButton, StateOf(SisboltMarking.FreeHand), "Mão Livre",
                 "Liga ou desliga a marcação FREE_HAND_PROPS nos textos selecionados com o nome NO, NU, AP ou TS (só eles podem ser ligados). Desligar remove a marcação. Não muda texto, nome nem geometria.");
 
+            StandardSizeSelectionState CodeState(ObjectCode code)
+            {
+                if (failed) return StandardSizeSelectionState.Unknown;
+                try { return _codeToggle.InspectSelection(selection, code); }
+                catch { return StandardSizeSelectionState.Unknown; }
+            }
+
+            ShowSelectionState(ToggleNoButton, CodeState(ObjectCode.No), "NO",
+                "Ativo quando o objeto selecionado já tem o nome 'NO'. Clicar alterna para 'Texto Nome' (e vice-versa).");
+            ShowSelectionState(ToggleNuButton, CodeState(ObjectCode.Nu), "NU",
+                "Ativo quando o objeto selecionado já tem o nome 'NU'. Clicar alterna para 'Texto Número' (e vice-versa).");
+            ShowSelectionState(ToggleApButton, CodeState(ObjectCode.Ap), "AP",
+                "Ativo quando o objeto selecionado já tem o nome 'AP'. Clicar alterna para 'Texto Apelido' (e vice-versa).");
+            ShowSelectionState(ToggleTsButton, CodeState(ObjectCode.Ts), "TS",
+                "Ativo quando o objeto selecionado já tem o nome 'TS'. Clicar alterna para 'Texto Tipo Sanguíneo' (e vice-versa).");
+
             StandardSizeSelectionState RotationState(ContourNester.Rotations? rotation)
             {
                 if (failed) return StandardSizeSelectionState.Unknown;
@@ -1031,15 +1059,30 @@ namespace PXToolBoxDev
                 catch { return StandardSizeSelectionState.Unknown; }
             }
 
-            const string rotationNote = " 0° = a peça como está desenhada. O tecido (perfil do encaixe) pode limitar. Grava só uma propriedade do PX na peça: nome, tamanho e as outras marcações (Tamanho Padrão, Mão Livre…) não mudam.";
-            ShowSelectionState(NestRotationInheritButton, RotationState(null), "Giro no encaixe: herdar do tecido",
-                "Tira o giro próprio das peças selecionadas: no encaixe, elas usam o giro do tecido." + rotationNote);
+            const string rotationNote = " Clique de novo pra desligar (a peça volta a herdar do tecido). 0° = a peça como está desenhada. O tecido (perfil do encaixe) pode limitar. Grava só uma propriedade do PX na peça: nome, tamanho e as outras marcações (Tamanho Padrão, Mão Livre…) não mudam.";
             ShowSelectionState(NestRotationFixedButton, RotationState(ContourNester.Rotations.None), "Giro no encaixe: não girar",
                 "As peças selecionadas nunca giram no encaixe." + rotationNote);
-            ShowSelectionState(NestRotationHalfTurnButton, RotationState(ContourNester.Rotations.HalfTurn), "Giro no encaixe: 0° e 180°",
+            ShowSelectionState(NestRotationHalfTurnButton, RotationState(ContourNester.Rotations.HalfTurn), "Giro no encaixe: girar 180°",
                 "As peças selecionadas podem virar de cabeça para baixo no encaixe pelo contorno (pela caixa, 180° não muda nada)." + rotationNote);
-            ShowSelectionState(NestRotationQuarterTurnsButton, RotationState(ContourNester.Rotations.QuarterTurns), "Giro no encaixe: 90° em 90°",
+            ShowSelectionState(NestRotationQuarterTurnsButton, RotationState(ContourNester.Rotations.QuarterTurns), "Giro no encaixe: girar 90°",
                 "As peças selecionadas podem girar 90°, 180° e 270° no encaixe (ex.: mangas e golas)." + rotationNote);
+            ShowSelectionState(NestRotationFreeButton, RotationState(ContourNester.Rotations.FreeAngle), "Giro no encaixe: não travar ângulo",
+                "As peças selecionadas testam vários ângulos no encaixe pelo contorno (de 15° em 15°, não só 90°/180°/270°); pela caixa, vale o mesmo que girar 90°." + rotationNote);
+
+            StandardSizeSelectionState MarkingState(PieceTypeCode type)
+            {
+                if (failed) return StandardSizeSelectionState.Unknown;
+                try { return _pieceTypeMarking.InspectSelection(selection, type); }
+                catch { return StandardSizeSelectionState.Unknown; }
+            }
+
+            const string pieceTypeMarkingNote = " Clique de novo pra remover a marcação. Grava uma propriedade própria do PX na peça — nunca no nome: convive com qualquer nome e com “Alterar Tipo de Peça” (que só renomeia). Nome, tamanho e as outras marcações não mudam.";
+            ShowSelectionState(MarkPieceTypeCam1Button, MarkingState(PieceTypeCode.Cam1), "Marcar tipo: Camisa Manga Curta", "Marca as peças selecionadas como “Camisa Manga Curta” (CAM1)." + pieceTypeMarkingNote);
+            ShowSelectionState(MarkPieceTypeCam2Button, MarkingState(PieceTypeCode.Cam2), "Marcar tipo: Camisa Manga Longa", "Marca as peças selecionadas como “Camisa Manga Longa” (CAM2)." + pieceTypeMarkingNote);
+            ShowSelectionState(MarkPieceTypeReg1Button, MarkingState(PieceTypeCode.Reg1), "Marcar tipo: Regata", "Marca as peças selecionadas como “Regata” (REG1)." + pieceTypeMarkingNote);
+            ShowSelectionState(MarkPieceTypeCol1Button, MarkingState(PieceTypeCode.Col1), "Marcar tipo: Colete", "Marca as peças selecionadas como “Colete” (COL1)." + pieceTypeMarkingNote);
+            ShowSelectionState(MarkPieceTypeCal1Button, MarkingState(PieceTypeCode.Cal1), "Marcar tipo: Calça", "Marca as peças selecionadas como “Calça” (CAL1)." + pieceTypeMarkingNote);
+            ShowSelectionState(MarkPieceTypeSho1Button, MarkingState(PieceTypeCode.Sho1), "Marcar tipo: Short", "Marca as peças selecionadas como “Short” (SHO1)." + pieceTypeMarkingNote);
         }
 
         /// <summary>Tag → Px.StateButton (ativo = cor de acento; misto = só a borda); dica e
@@ -1082,6 +1125,7 @@ namespace PXToolBoxDev
             ResetDefaultOutputFolderButton.ToolTip = machineDefault != null
                 ? $"Apaga a pasta padrão desta máquina ({machineDefault}) e volta a usar {OutputPreparationService.DefaultOutputFolder}."
                 : $"Nenhuma pasta padrão definida nesta máquina — já vale {OutputPreparationService.DefaultOutputFolder}.";
+            UpdateReplacementModePreview();
         }
 
         /// <summary>Habilitado só com registro em memória; a dica explica o motivo quando não
@@ -1189,6 +1233,11 @@ namespace PXToolBoxDev
             }
             catch (Exception ex)
             {
+                // Pedido do usuário, 2026-11-30 (depois de uma "Falha inesperada" sem detalhe o
+                // bastante pra diagnosticar de um print): grava tipo + pilha em
+                // PxLogger.CurrentLogPath (nunca a mensagem — pode ecoar dado do usuário, ver
+                // PxLogger) pra toda falha inesperada de um comando do painel, não só do Integrado.
+                PxLogger.Error(commandName, "Falha inesperada em comando do painel.", ex);
                 SetStatus($"{commandName}: falha inesperada — {ex.Message}");
                 return OperationResult.Fail(OperationStatus.ExecutionFailed, $"Falha inesperada — {ex.Message}");
             }

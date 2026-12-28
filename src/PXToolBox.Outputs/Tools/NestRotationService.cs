@@ -56,6 +56,16 @@ namespace PXToolBox.Outputs.Tools
                 : $"Giro no encaixe: {selection.Count} peça(s) marcada(s) com “{NestRotations.Name(rotation.Value)}”.");
         }
 
+        /// <summary>Alternar, igual a StandardSizeService.Toggle: se TODA a seleção já tem esta
+        /// opção, o clique desliga (volta a herdar do tecido); senão, marca todos com esta opção
+        /// — nunca fica "só ligar", sem jeito de desmarcar pelo botão.</summary>
+        public OperationResult Toggle(ICorelSelection selection, ContourNester.Rotations rotation)
+        {
+            if (selection.Count == 0) return OperationResult.Fail(OperationStatus.InvalidSelection, "Selecione uma ou mais peças.");
+            var allMarked = selection.Shapes.All(shape => Read(shape) == rotation);
+            return Apply(selection, allMarked ? (ContourNester.Rotations?)null : rotation);
+        }
+
         /// <summary>Para o botão de cada opção: todas as peças com esta opção (null = herdar), algumas, nenhuma.</summary>
         public StandardSizeSelectionState InspectSelection(ICorelSelection? selection, ContourNester.Rotations? rotation)
         {

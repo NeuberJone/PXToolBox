@@ -81,6 +81,47 @@ namespace PXToolBox.Tests
         }
 
         [Fact]
+        public void InspectSelection_NullOrEmptySelection_ReturnsUnavailable()
+        {
+            var service = new CodeToggleService();
+
+            Assert.Equal(StandardSizeSelectionState.Unavailable, service.InspectSelection(null, ObjectCode.No));
+            Assert.Equal(StandardSizeSelectionState.Unavailable, service.InspectSelection(new FakeSelection(), ObjectCode.No));
+        }
+
+        [Fact]
+        public void InspectSelection_AllShapesNamedShortCode_ReturnsAllMarked()
+        {
+            var service = new CodeToggleService();
+            var selection = new FakeSelection();
+            selection.ShapesList.Add(new FakeShape { Kind = ShapeKind.Text, Name = "NO" });
+            selection.ShapesList.Add(new FakeShape { Kind = ShapeKind.Text, Name = "NO" });
+
+            Assert.Equal(StandardSizeSelectionState.AllMarked, service.InspectSelection(selection, ObjectCode.No));
+        }
+
+        [Fact]
+        public void InspectSelection_NoShapeNamedShortCode_ReturnsNoneMarked()
+        {
+            var service = new CodeToggleService();
+            var selection = new FakeSelection();
+            selection.ShapesList.Add(new FakeShape { Kind = ShapeKind.Text, Name = "Texto Nome" });
+
+            Assert.Equal(StandardSizeSelectionState.NoneMarked, service.InspectSelection(selection, ObjectCode.No));
+        }
+
+        [Fact]
+        public void InspectSelection_SomeShapesNamedShortCode_ReturnsMixed()
+        {
+            var service = new CodeToggleService();
+            var selection = new FakeSelection();
+            selection.ShapesList.Add(new FakeShape { Kind = ShapeKind.Text, Name = "NO" });
+            selection.ShapesList.Add(new FakeShape { Kind = ShapeKind.Text, Name = "Texto Nome" });
+
+            Assert.Equal(StandardSizeSelectionState.Mixed, service.InspectSelection(selection, ObjectCode.No));
+        }
+
+        [Fact]
         public void ExpandNoAndNuCodesRecursively_DescendsIntoGroups_AndUsesNoSpaceLabels()
         {
             var page = new FakePage();

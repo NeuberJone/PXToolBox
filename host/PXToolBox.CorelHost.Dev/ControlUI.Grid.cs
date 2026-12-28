@@ -6,16 +6,15 @@ namespace PXToolBoxDev
     public partial class ControlUI
     {
         private void OnPrepareGrid(object sender, RoutedEventArgs e) => RunOnDocument("Preparar Grid", doc => _grid.PrepareGrid(doc));
-        // Shape.Width/Height retornam sempre em polegadas (ver StandardSizeService) — gravar
-        // sem converter era o primeiro bug confirmado por evidência real. Duas tentativas de
-        // escolher UMA propriedade de unidade pra converter (Document.Unit, depois
-        // Application.Unit) foram cada uma refutada por um teste real do usuário. Corrigido
-        // usando doc.ConvertFromInches (Document.ToUnits nativo do Corel) — deixa o próprio
-        // Corel decidir a unidade "atual", em vez de PX adivinhar qual propriedade ler.
+        // Shape.Width/Height vêm na unidade NATIVA do documento (Document.Unit), não sempre em
+        // polegadas — corrigido em 2026-11-25 por evidência real direta (ver
+        // ICorelDocument.ConvertFromDocumentUnit para o histórico completo). doc.
+        // ConvertFromDocumentUnit converte dessa unidade pra régua (Document.Rulers.HUnits) —
+        // deixa o próprio Corel decidir ambas as unidades, em vez de PX fixar nenhuma das duas.
         private void OnToggleStandardSize(object sender, RoutedEventArgs e) =>
-            RunWithWorkspace("Alternar Tamanho Padrão", (ws, doc) => _standardSize.Toggle(ws.ActiveSelection, doc.ConvertFromInches));
+            RunWithWorkspace("Alternar Tamanho Padrão", (ws, doc) => _standardSize.Toggle(ws.ActiveSelection, doc.ConvertFromDocumentUnit));
         private void OnUpdateStandardSize(object sender, RoutedEventArgs e) =>
-            RunWithWorkspace("Atualizar Tamanho Padrão", (ws, doc) => _standardSize.UpdateSelection(ws.ActiveSelection, doc.ConvertFromInches));
+            RunWithWorkspace("Atualizar Tamanho Padrão", (ws, doc) => _standardSize.UpdateSelection(ws.ActiveSelection, doc.ConvertFromDocumentUnit));
         private void OnApplyGridOutline(object sender, RoutedEventArgs e) => RunOnDocument("Aplicar contorno do Grid", doc => _grid.ApplyGridOutline(doc));
     }
 }

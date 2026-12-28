@@ -960,6 +960,82 @@ exato `KEEP_DESIGN_SIZE`, ID 0 Boolean `True` e ID 1 Double igual à largura atu
    estado em texto. Confirme também que "Preparar Grid" agora tem a aparência dos demais
    botões.
 
+> **Pendência registrada em 2026-11-17**: usuário relatou que "a função de tamanho padrão não
+> está funcionando corretamente" no Corel real. Repro ainda não coletado (duas tentativas de
+> AskUserQuestion para precisar o sintoma não resultaram em detalhe concreto — usuário optou
+> por registrar e seguir, deixando a investigação para depois). `git diff` daquela sessão
+> confirmou que `StandardSizeService`, `ControlUI.Grid.cs`, `UpdateStandardSizeButtonState`/
+> `ShowSelectionState` e `CorelDocumentAdapter.ConvertFromInches` não foram tocados naquela
+> rodada — então, se for regressão, não é dela.
+
+### 4e-bis. Repro dirigido (2026-11-25): tamanhos diferentes virando o tamanho de UM objeto só
+
+Sintoma relatado agora, mais específico: "objetos que deveriam ter diferentes tamanhos padrão,
+mas todos ficam com o tamanho do mesmo objeto, provavelmente o primeiro a ser verificado".
+
+**O que já foi conferido antes de pedir este roteiro** (não é o ponto de partida — é o que já
+foi eliminado): `StandardSizeService.Toggle`/`UpdateSelection` leem `shape.Width`/`Height` POR
+OBJETO dentro do laço (nunca um valor só fora dele), e `SelectionOf_MultipleShapes_
+IsNeverConfusedWithASingleGroupSelection` (`StandardSizeServiceTests.cs`) já prova, com objetos
+fake de 10×10 e 20×20, que a lógica grava `KEEP_DESIGN_SIZE` [1]/[2] = 10/10 e 20/20
+respectivamente — nunca o mesmo valor pros dois. Ou seja: a camada de negócio (testável sem
+Corel) está correta; se o sintoma é real, o defeito está na camada COM (`CorelShapeAdapter`/
+`CorelSelectionAdapter`/`CorelCollections.ToShapeList`) ou é específico do Corel real, e só um
+teste dentro dele consegue mostrar isso — automatizar com fakes não alcança essa camada.
+`UpdateSelection` também foi normalizado nesta rodada pra capturar `ICorelSelection.Shapes` uma
+vez só (como `Toggle` já fazia) em vez de 3 vezes — mesmo sem confirmação de que isso causava o
+bug, elimina uma inconsistência real entre os dois métodos antes de seguir investigando.
+
+**Hipótese a confirmar ou descartar**: o indexador do `ShapeRange` real (`native[i]` em
+`CorelCollections.ToShapeList`) devolve, pra índices diferentes, o MESMO objeto COM (em vez de
+um Shape distinto por posição) — nesse caso toda leitura/escrita subsequente (`Width`,
+`Properties[...]`) acabaria recaindo sempre sobre o mesmo objeto real, não importa qual posição
+da seleção o PX pensa que está tratando.
+
+**Passos** (precisa de 3 objetos de tamanhos BEM diferentes, para não haver dúvida visual):
+
+1. Crie 3 retângulos simples, bem diferentes: A = 5×5 cm, B = 10×10 cm, C = 15×15 cm (qualquer
+   unidade, desde que sejam claramente diferentes). Não agrupe.
+2. Selecione SÓ o retângulo A e clique **Alternar Tamanho Padrão**. Abra Diagnóstico →
+   "Inspecionar Shape.Properties" nele e anote ID 1/ID 2 de `KEEP_DESIGN_SIZE`. Repita
+   individualmente pra B e pra C (um de cada vez, desligando o inspector e reabrindo pro
+   próximo). **Anote os 3 valores.** Se aqui já saírem errados (ex.: todos os 3 valores batendo
+   com o tamanho de A mesmo selecionando só B ou só C), o defeito nem depende de seleção
+   múltipla — é mais grave e mais fácil de achar.
+3. Clique de novo **Alternar Tamanho Padrão** em cada um (A, B, C), individualmente, para
+   DESLIGAR a marcação dos 3 (volta ao estado sem `KEEP_DESIGN_SIZE`).
+4. Agora selecione A, B e C **juntos** (Shift+clique nos 3) e clique **Alternar Tamanho
+   Padrão** uma única vez. Em seguida, inspecione CADA UM dos 3 objetos, um de cada vez (só dá
+   pra inspecionar um por vez — ver aviso "Selecione apenas um objeto"), e anote ID 1/ID 2 de
+   cada.
+5. Compare os valores do passo 4 com os do passo 2 (os valores ESPERADOS de cada objeto,
+   medidos individualmente). Relate exatamente: os 3 bateram com os valores individuais (sem
+   bug)? Os 3 saíram iguais entre si (bug confirmado, e qual valor — o de A, B ou C)? Ou saíram
+   errados de um jeito diferente (valores que não correspondem a nenhum dos 3)?
+6. Repita o passo 4 com **Atualizar Tamanho Padrão** em vez de Alternar (o outro botão, que
+   nunca desliga) — útil pra saber se o defeito é só no Toggle ou nos dois.
+7. Se o passo 2 (individual, um objeto por vez) já sair errado, registre isso GRANDE — muda o
+   diagnóstico por completo (deixa de ser "problema de seleção múltipla" e passa a ser
+   "Width/Height ou Properties lendo o shape errado mesmo sem seleção múltipla envolvida").
+
+Leve o resultado (valores exatos do passo 2 e do passo 4-6, não só "funcionou"/"não
+funcionou") de volta pra próxima sessão — sem isso, qualquer "correção" seria tentativa no
+escuro numa camada (COM real) que não dá pra testar automaticamente nem script
+(regra do projeto: nunca automatizar COM no Corel real aberto do usuário).
+
+> **Repro coletado e causa corrigida no mesmo dia (2026-11-25)** — ver `docs/ARCHITECTURE.md`,
+> §109, pro histórico completo. Resumo: não era "mesmo objeto" (o segundo objeto testado era
+> cópia do primeiro, tamanho igual por desenho, não bug) — era conversão de unidade: Shape.
+> Width/Height vêm na unidade NATIVA do documento (`Document.Unit`), não sempre em polegadas
+> como o código assumia. Decisivo: um retângulo NOVO de 10×10cm (nunca tocou PowerClip) gravou
+> `KEEP_DESIGN_SIZE` = 25,4/25,4 — 2,54× maior que o real. Corrigido em
+> `ICorelDocument.ConvertFromDocumentUnit`/`ConvertToInches`; afetava também "Exportar imagem em
+> alta resolução" (mesma suposição errada no cálculo de pixels). **Falta confirmar no Corel
+> real**, com o próximo instalador Dev: repita o passo 4 (retângulo 10×10cm, Alternar Tamanho
+> Padrão, inspecionar) e confirme `KEEP_DESIGN_SIZE` = 10/10, não 25,4/25,4; se usar "Exportar
+> imagem", confirme que o arquivo gerado tem as dimensões físicas corretas (ex.: 10cm a 150 DPI
+> ≈ 591px, não 1500px).
+
 ### 4f. Persistência de perfis de trabalho/configurações/tamanhos (correção da iteração 27)
 
 Valida a correção do erro "Não foi possível salvar os perfis de trabalho: Não foi possível
@@ -1602,6 +1678,12 @@ Registrar versão do PX/Corel e resultado por passo. As pendências anteriores c
 3. Renomear uma seção em Personalizar painel e buscar pelo nome novo → as ferramentas dela aparecem.
 4. Clicar no nome de uma seção no resultado → a busca limpa, a seção abre e o painel rola até ela.
 5. ✕ e Esc → painel normal, com as mesmas seções abertas/fechadas de antes e o layout intacto.
+6. **Favoritar pela busca (2026-11-25)**: digitar algo que ache uma ferramenta ainda não favoritada,
+   clicar com o botão direito no resultado → menu mostra "Adicionar aos favoritos"; clicar → aparece na
+   seção Favoritos, sem precisar abrir a seção onde a ferramenta está. Buscar de novo o mesmo termo →
+   botão direito agora mostra "Remover dos favoritos"; clicar → sai dos Favoritos. Confirma que o menu
+   do resultado da busca é o MESMO do botão original (clicar em "Adicionar/Remover" originado dos dois
+   lugares dá o mesmo resultado).
 
 ### 4ag. Dividir em partes (Slice) no documento (dev.97)
 
@@ -1923,6 +2005,10 @@ prévia, só tingido pelo azul translúcido das partes: a miniatura é transpare
 
 ### 4bb. Encaixe — giro de cada peça (dev.120)
 
+> Confirmado manualmente no Corel real em 2026-11-16: só o passo 1 (selecionar peça, Montagem › "Girar 90°
+> em 90°", botão destacado, Ctrl+Z, misto com as 4 selecionadas). Passos 2–6 (Diagnóstico, salvar/reabrir,
+> Ctrl+D/Ctrl+C entre documentos, encaixe com giro, limite do tecido, desfazer o encaixe) **ainda pendentes**.
+
 1. Documento com 4 peças: "Frente" e "Costas" (retângulos 40 × 60 cm), "Manga" (120 × 20 cm) e "Faixa" (120 × 20 cm).
    Selecionar "Manga" → Montagem › "Girar 90° em 90°": o botão fica destacado; Ctrl+Z desfaz (botão volta) e
    refazer. Selecionar "Faixa" → "Não girar (só 0°)". Selecionar as 4: "Herdar do tecido" e os outros dois botões
@@ -1931,10 +2017,10 @@ prévia, só tingido pelo azul translúcido das partes: a miniatura é transpare
    outras entradas da peça (se houver, ex.: Tamanho Padrão) continuam lá; nomes não mudaram.
 3. Salvar, fechar, reabrir: as marcações continuam (passo 2 de novo). Ctrl+D na "Manga": a cópia também tem 2.
    Ctrl+C na "Manga" e Ctrl+V em outro documento: anotar se a cópia mantém a marcação.
-4. As 4 selecionadas → "Encaixar peças…" → "Rolo" de 100 cm, "Girar as peças (sem giro próprio)": "Só 180°", pelo
+4. As 4 selecionadas → "Encaixar peças…" → "Rolo" de 100 cm, "1. O que tentar girar (peças sem giro próprio marcado no painel)": "Só 180°", pelo
    contorno: a Manga entra deitada (girada 90°), a Faixa fica em "Não couberam", Frente/Costas só 0° ou 180°; o
    relatório tem a linha "Giro próprio: Manga (90° em 90°), Faixa (não girar)".
-5. "O tecido aceita no máximo": "0° e 180°" → recalcular: a Manga não cabe mais e o relatório diz "limitado: Manga".
+5. "2. Limite do tecido (vale para TODAS as peças, mesmo com giro próprio marcado)": "0° e 180°" → recalcular: a Manga não cabe mais e o relatório diz "limitado: Manga".
    Salvar um perfil com esse limite, mudar o limite e aplicar o perfil: o limite volta.
 6. Voltar para "sem limite", aplicar no Corel: peças no lugar, a Manga girada; um Ctrl+Z desfaz o encaixe inteiro e a
    marcação continua nas peças.
@@ -1954,6 +2040,668 @@ a régua em **centímetros** e, de preferência, repetir um passo com a régua e
    desenhados, aplicar com separação (ex.: 5 mm): pedaços com a separação digitada.
 5. "Resetar ângulo" numa peça levemente girada: volta para 0°, como antes.
 6. Um Ctrl+Z por operação, como antes.
+
+### 4bd. Painel depois do ControlUI dividido por seção (C3)
+
+Refatoração interna (C3 de `docs/architecture-audit.md`): nenhum botão deve mudar de lugar, nome ou
+comportamento — só o código por trás foi reorganizado em arquivos por seção do painel.
+
+1. Abrir o painel do PX Tool Box DEV no CorelDRAW: todas as seções aparecem (Favoritos, Grid, Montagem,
+   Cadastro de moldes, Códigos, Camadas, Preparação e saída, Tipo de peça, Objetos, Medidas, Listas,
+   Produção, Diagnóstico), recolhidas/expandidas como antes.
+2. Clicar em um botão de cada seção, confirmando que ainda funciona: Grid › "Preparar Grid"; Montagem ›
+   "Girar 90° em 90°" (Giro no encaixe); Cadastro de moldes › qualquer botão de cadastro; Códigos ›
+   "Alternar NO"; Camadas › "Visibilidade MA"; Preparação e saída › "Tamanho Padrão"; Tipo de peça › mudar
+   o tipo de um objeto selecionado; Objetos › "Agrupar Interseção"; Medidas › "Somar Altura"; Listas › abrir
+   o ListForge; Produção › abrir o Nexor; Diagnóstico › "Inspecionar propriedades".
+3. Favoritos: marcar/desmarcar um atalho de uma das seções movidas (ex.: um dos botões de Giro no encaixe) e
+   confirmar que ele continua aparecendo/desaparecendo normalmente nos Favoritos.
+4. Um Ctrl+Z por ação, como antes.
+
+### 4be. Configurações do ListForge e do Nexor depois da reorganização de Integrations/ (C4)
+
+Refatoração interna (C4 de `docs/architecture-audit.md`): nenhuma chave de configuração nem caminho salvo
+deve mudar — só o arquivo físico de cada classe foi movido para `Integrations/Config/` ou
+`Integrations/Contracts/`.
+
+1. Listas › "Localizar o executável do ListForge": o caminho salvo antes da reorganização continua
+   aparecendo; trocar o caminho e reabrir o painel (ou o Corel) confirma que a troca foi salva.
+2. Produção › abrir o Nexor pelo caminho configurado; "Localizar o executável do Nexor" também continua
+   com o caminho certo.
+3. Carregar um contexto de pedido (arquivo OrderContext) e confirmar que "Mostrar detalhes" e o histórico de
+   contextos recentes aparecem como antes.
+4. Cadastro de moldes: abrir "Configurações" e confirmar que os valores salvos (margens, tamanhos) ainda
+   carregam certo.
+5. Fechar e reabrir o CorelDRAW: todas as configurações acima continuam depois de reiniciar (prova que o
+   caminho no disco onde cada `*Store` grava não mudou, só a pasta do código-fonte).
+
+### 4bf. "Não travar ângulo" no giro no encaixe (ARCHITECTURE.md, 93)
+
+Peça nova: as 3 opções que já existiam (Não girar / Girar 180° / Girar 90°) não devem mudar de lugar nem
+de comportamento — só a 4ª opção é nova, nos dois lugares.
+
+1. Montagem › "Giro no encaixe": selecionar uma peça e clicar em "Não travar ângulo" — o botão fica
+   destacado, os outros três ficam normais; Ctrl+Z desfaz. Diagnóstico › Inspecionar propriedades mostra
+   `PXTOOLBOX_NEST_ROTATION` = 3.
+2. Documento com uma peça em ângulo (ex.: um "L" ou uma peça com entalhe, não um retângulo — retângulo não
+   mostra diferença) marcada "Não travar ângulo": "Encaixar peças…" → "Pelo contorno" → calcular. A peça
+   pode ficar num ângulo que não é 0/90/180/270 (conferir no relatório e visualmente).
+3. A mesma peça, mas "Pela caixa": só gira 0° ou 90°, igual à opção "Girar 90°" — nunca um ângulo
+   intermediário (pela caixa não ganha nada com ângulo livre, ver ARCHITECTURE.md §93).
+4. Na janela "Encaixar peças": marcar "Não travar ângulo" em "1. O que tentar girar (peças sem giro próprio
+   marcado no painel)"; em "2. Limite do tecido" (dev.131: agora é um toggle — ver §4bj), ativar o toggle e
+   marcar "Não travar ângulo" nas opções que aparecem. Salvar um perfil, trocar as opções e aplicar o
+   perfil: tudo volta (inclusive se o toggle do limite estava ativado ou não).
+5. Peça marcada "Não travar ângulo" com o toggle "2. Limite do tecido" ativado e "90° em 90°" (ou mais
+   restrito) escolhido: o relatório avisa que a peça foi limitada, igual já acontecia com as outras
+   marcações. Com o toggle desativado (padrão), nenhuma peça é limitada, mesmo com "Não travar ângulo".
+6. Um Ctrl+Z por operação, como antes.
+7. **Alternar (ARCHITECTURE.md, 94).** Com uma peça selecionada e nenhuma marcação: clique "Girar 90°" —
+   fica destacado. Clique "Girar 90°" de novo — desliga (volta ao normal; Diagnóstico confirma que
+   `PXTOOLBOX_NEST_ROTATION` não existe mais). Marque de novo "Girar 90°", depois clique "Girar 180°" — a
+   peça troca para "Girar 180°" (nunca desliga ao clicar numa opção diferente da que já estava marcada).
+   Repita com uma seleção de 2+ peças em estado misto (uma marcada, outra não): clicar numa opção marca as
+   duas, nunca desliga só a que já tinha. Um Ctrl+Z por clique.
+
+### 4bg. Marcar tipo de peça por propriedade e giro por tipo no encaixe (ARCHITECTURE.md, 96 e 97)
+
+Ferramenta nova, pendente de smoke real: 6 botões em Tipo de peça › "Marcar tipo de peça" (Camisa Manga
+Curta/Longa, Regata, Colete, Calça, Short). Nunca toca no nome do objeto — é uma propriedade independente
+(`PXTOOLBOX_PIECE_TYPE`), que convive com a renomeação de "Alterar Tipo de Peça" acima.
+
+1. Selecionar um objeto com QUALQUER nome (ex.: "Retângulo 3", sem a convenção TIPO.resto) e clicar
+   "Camisa Manga Curta": o botão fica destacado; Diagnóstico › Inspecionar propriedades mostra
+   `PXTOOLBOX_PIECE_TYPE` = "CAM1"; o NOME do objeto não muda. Ctrl+Z desfaz.
+2. Clicar "Camisa Manga Curta" de novo com a peça toda selecionada: desliga (remove a propriedade).
+3. Com a peça marcada "Camisa Manga Curta", clicar "Short": troca para "Short" (nunca desliga ao clicar
+   numa opção diferente da que já estava marcada) — igual ao giro no encaixe (§94).
+4. Seleção de 2+ peças em estado misto: clicar numa opção marca todas, nunca desliga só a que já tinha.
+5. Duplicar (Ctrl+D) uma peça marcada e salvar/reabrir o arquivo: a marcação deve sobreviver (mesma
+   infraestrutura de propriedade do Tamanho Padrão/Giro no encaixe — não verificado especificamente para
+   esta propriedade ainda).
+6. Confirma que marcar o tipo não afeta nenhuma outra marcação (Tamanho Padrão, Giro no encaixe, Mão
+   Livre…) nem o resultado de "Alterar Tipo de Peça" (que continua olhando só o nome).
+
+**Giro por tipo no "Encaixar peças" (ARCHITECTURE.md, 97) — ainda sem smoke real:**
+
+7. Marcar uma peça (ex.: uma manga) como "Camisa Manga Longa" (passo 1 acima), sem nenhum giro próprio
+   marcado nela (painel › Montagem › Giro no encaixe). Selecionar as peças e abrir "Encaixar peças…".
+8. Abrir o Expander "Giro por tipo de peça (opcional)" e escolher "90°, 180° e 270°" em "Camisa Manga
+   Longa": a prévia recalcula na hora (sem precisar clicar em nada mais) e a peça marcada pode girar, mesmo
+   com "1. O que tentar girar (peças sem giro próprio marcado no painel)" = "Não girar".
+9. Marcar a mesma peça com um giro PRÓPRIO (painel › Giro no encaixe) e repetir: o giro próprio vence —
+   muda o giro na janela não deve mudar o resultado dessa peça.
+10. "2. Limite do tecido (vale para TODAS as peças, mesmo com giro próprio marcado)" mais restrito que o escolhido para o tipo: a peça fica no limite do
+    tecido (igual à marcação própria), mas não aparece na linha "Giro próprio" do relatório (giro por tipo
+    nunca é "uma escolha que foi cortada").
+11. Salvar um perfil com um giro de tipo escolhido, trocar para "Usar o padrão do tecido" e aplicar o
+    perfil salvo: o combo volta à escolha salva.
+
+### 4bh. Distância entre peças a partir do contorno aplicado (ARCHITECTURE.md, 101)
+
+Relato do usuário: peça com um contorno aplicado (`Shape.Outline`, como a linha de corte a laser) ficava com
+a borda real mais perto do pedido — ou colada — porque a "Distância entre as peças" só contava o caminho
+interno. Correção pendente de smoke real.
+
+1. Aplicar um contorno "Centralizado" de 4 mm (Ferramenta de contorno do Corel ou "Definir objetos" com
+   laser ligado) em duas peças simples (ex.: dois retângulos de 5 × 5 cm). Selecionar as duas e abrir
+   "Encaixar peças…", "Distância entre as peças" = 0.
+2. "Pela caixa": calcular e aplicar. Medir a distância real entre as bordas visíveis (os contornos) das duas
+   peças encaixadas no Corel — deve ser de pelo menos 4 mm (2× metade de cada contorno de 4 mm
+   centralizado), nunca 0.
+3. Repetir com "Pelo contorno real": mesma conferência visual (régua do Corel ou Diagnóstico).
+4. Sem contorno nenhum aplicado (RemoveOutline/peça normal): a distância aplicada é exatamente a pedida,
+   sem nenhuma soma extra (comportamento de antes, preservado).
+5. Peça com contorno "Por dentro" (`cdrOutlineJustificationInside`): nenhuma soma extra (o contorno não sai
+   do caminho).
+
+### 4bi. Cor dos botões ao passar o mouse/focar/pressionar (ARCHITECTURE.md, 103)
+
+Relato do usuário: em "Encaixar peças", o botão sob o mouse ficava esbranquiçado/ilegível — o chrome padrão
+do Windows pintando por cima do tema escuro. Correção só visual (Template do Button), pendente de
+conferência real — não dá pra automatizar, é sobre a cor renderizada.
+
+1. Abrir cada uma destas janelas e passar o mouse, focar (Tab) e pressionar cada botão: "Encaixar peças…",
+   "Dividir em partes (Slice)…", o inspetor de forma (Diagnóstico), a comparação antes/depois do ListForge
+   Integrado, o histórico de processamento, o relatório de captura de página (Diagnóstico) e a prévia de
+   processamento do ListForge Integrado.
+2. Em nenhum estado (parado, sob o mouse, focado, pressionado, desabilitado) o botão deve ficar
+   esbranquiçado ou com o texto ilegível — só a borda muda pra azul (acento) sob o mouse, e o fundo escurece
+   um pouco quando pressionado.
+3. Comparar com um botão de "Encaixar peças…" fazendo a mesma coisa (nunca teve o problema) — devem se
+   comportar de forma igual agora.
+
+### 4bj. Expander ilegível, "Precisão do contorno" removida, rótulos de giro mais claros (ARCHITECTURE.md, 105/106/107)
+
+Três correções da mesma rodada (dev.131), só visuais/de texto — nenhum comportamento de cálculo mudou.
+
+1. Em "Encaixar peças…", pelo contorno, abrir o Expander "Giro por tipo de peça (opcional)": o título do
+   cabeçalho deve estar legível (texto claro sobre fundo escuro, igual aos outros Expanders do painel) —
+   antes ficava preto sobre o fundo escuro. Passar o mouse/focar/clicar no cabeçalho: mesma cor de acento
+   (azul) nas bordas que os outros Expanders, nunca esbranquiçado.
+2. Confirmar que o campo "Precisão do contorno (mm)" não existe mais na tela (nem no modo "Pelo contorno
+   real" nem em nenhum outro lugar). Calcular "Pelo contorno real" normalmente — deve funcionar sem pedir
+   esse valor, usando uma grade fina fixa internamente (pode demorar um pouco mais em peças muito grandes,
+   isso é esperado).
+3. Salvar um perfil (com qualquer configuração) antes e depois desta atualização, se possível — confirmar
+   que perfis salvos ANTES (que tinham um valor de precisão do contorno) continuam carregando sem erro
+   (o campo antigo é só ignorado).
+4. Na janela "Encaixar peças", confirmar os dois rótulos novos: "1. O que tentar girar (peças sem giro
+   próprio marcado no painel)" e "2. Limite do tecido (vale para TODAS as peças, mesmo com giro próprio
+   marcado)" — a primeira é "o que tentar", a segunda é "o limite" (repetir rapidamente o teste de §4bf
+   acima para confirmar que as opções de giro em si não mudaram de comportamento).
+5. **"2. Limite do tecido" agora é um toggle (pedido do usuário, 2026-11-23)**: por padrão vem
+   DESATIVADO — nenhuma opção de giro aparece embaixo, e nenhuma peça é limitada (equivale a "Não travar
+   ângulo"). Clicar no toggle mostra as 4 opções (Não girar/0° e 180°/90° em 90°/Não travar ângulo), com
+   "90° em 90°" pré-selecionada; desativar de novo esconde as opções e volta a "sem limite", sem perder a
+   escolha de qual opção estava marcada. Salvar um perfil com o toggle ativado (ou desativado) e aplicar
+   depois de mudar: o estado do toggle volta junto. Perfil salvo ANTES desta versão (sem a chave do toggle)
+   deve abrir com o toggle ATIVADO (preserva o comportamento antigo, que sempre tinha um limite).
+
+### 4bk. Códigos ativos, seleção pós-encaixe nos grupos, tela de exportar imagem (dev.134/136/137/138)
+
+Quatro entregas da mesma rodada (2026-11-26) — a última (dev.138) corrige um bug visual na própria
+tela de dev.136.
+
+1. **Botões NO/NU/AP/TS ativos (dev.134)**: selecionar um objeto cujo nome já tem um desses códigos
+   (ex.: "CAM1.Frente NO") → o botão correspondente em "Códigos" deve aparecer destacado/ativo, igual
+   à "Mão Livre" já fazia. Trocar a seleção para um objeto sem o código apaga o destaque.
+2. **Seleção depois de "Encaixar" (dev.136)**: com "Agrupar por bloco" marcado, calcular e aplicar um
+   encaixe (qualquer modo — retangular, contorno, várias áreas) → depois do "Encaixar" na janela, a
+   seleção no Corel deve conter só os grupos/peças de nível mais alto (um item por bloco/peça), nunca
+   os objetos individuais dentro de cada grupo. Repetir sem "Agrupar por bloco": a seleção final deve
+   ser as peças originais (ainda assim uma por peça, não os sub-objetos).
+3. **Tela "Exportar imagem" (dev.136/138)**: ver §4bl abaixo — a tela virou um assistente de 3
+   etapas no mesmo dia (dev.139), então o roteiro de combos/nome/pasta/abrir/fechar está lá, já no
+   formato final.
+4. **Favoritar pela busca (dev.137)**: Diagnóstico → digitar algo na busca de ferramentas → botão
+   direito num resultado da busca deve abrir o mesmo menu "Adicionar aos favoritos"/"Remover dos
+   favoritos" que o botão original tem na sua seção. Favoritar por ali e limpar a busca → o atalho
+   deve aparecer nos favoritos, igual a favoritar pelo botão original.
+
+### 4bl. "Exportar imagem" em 3 etapas, com "Exportar rápido" (dev.139)
+
+Reorganiza a janela de §4bk-3 num assistente (pedido do usuário, 2026-11-26) e corrige o bug dos
+combos que não mostravam o valor selecionado.
+
+1. **Primeira exportação desta máquina (sem `image-export-last.json` ainda)**: Montagem/Saídas →
+   "Exportar" e também "Exportar imagem em alta resolução (rápido)" — os DOIS devem abrir a janela
+   na "Etapa 1 de 3 — Fonte, formato e pasta". "Avançar" exige pasta de saída preenchida.
+2. Na Etapa 1: "Formato de imagem" deve mostrar o texto da opção escolhida na caixa fechada (ex.:
+   "PNG") — antes desta versão a caixa fechada ficava em branco/sem texto legível, mesmo com um
+   item selecionado (só aparecia dentro da lista aberta). "Avançar" → Etapa 2.
+3. Na Etapa 2 ("Nome do arquivo e opções"): "Modo de cor" também deve mostrar o texto selecionado
+   na caixa fechada. Preencher "Nome do arquivo" (ou deixar em branco), DPI, modo de cor e as
+   opções do formato (ex.: PNG transparente). "Avançar" exige DPI numérico > 0 → Etapa 3.
+4. Na Etapa 3 ("Revisão"): confirmar que o resumo mostra exatamente a fonte/formato/modo de
+   cor/DPI/nome/pasta escolhidos nas etapas 1 e 2. "Voltar" duas vezes deve chegar na Etapa 1 com
+   tudo preservado. Marcar "Abrir a pasta de exportação ao terminar" e "Fechar esta janela ao
+   terminar", depois clicar "Exportar": deve exportar, abrir o Explorer na pasta e fechar a janela
+   sozinha. Numa exportação que falha (pasta inválida), a janela não fecha mesmo com a opção
+   marcada.
+5. Exportar 2+ objetos juntos com "Nome do arquivo" preenchido → arquivos saem como "nome (1)",
+   "nome (2)"... (comportamento herdado de dev.136, só reconferir dentro do novo fluxo).
+6. **Depois da primeira exportação com sucesso**: reabrir o painel → "Exportar" deve abrir de novo
+   na Etapa 1, mas já com formato/pasta da última exportação preenchidos (pode mudar e avançar
+   normalmente). "Exportar imagem em alta resolução (rápido)" deve abrir direto na Etapa 3, com
+   TUDO da última exportação preenchido (incluindo modo de cor/DPI/opções) — exceto "Nome do
+   arquivo", que deve estar em branco. Clicar "Exportar" ali deve funcionar sem precisar visitar as
+   etapas 1/2.
+7. Repetir o passo 6 depois de fechar e abrir o Corel de novo (não só o painel) — a configuração
+   deve persistir entre sessões (arquivo em disco, não só em memória).
+8. Com uma pasta padrão definida ("Definir como padrão") mas nenhuma exportação feita ainda: tanto
+   "Exportar" quanto "Exportar rápido" devem abrir na Etapa 1 (a pasta padrão não conta como "já
+   exportou uma vez"), mas a Etapa 1 já deve vir com essa pasta preenchida.
+
+### 4bm. Cadastro de "Tecidos (peças tampa-buraco)" — só cadastro, ainda não usado no encaixe (dev.14x)
+
+Pedido do usuário (2026-11-26): reduzir desperdício reaproveitando sobras pequenas ("peças
+tampa-buraco") nos encaixes seguintes. Esta entrega é só a base (cadastro); "Encaixar peças" ainda
+não lê nem usa nada disto — vem numa entrega seguinte.
+
+1. Montagem → "Tecidos (peças tampa-buraco)…" abre uma janela própria (não modal).
+2. "Escolher…" no arquivo de peças tampa-buraco: escolher qualquer caminho `.cdr` (o arquivo não
+   precisa existir ainda — `CheckFileExists=false`) → o campo mostra o caminho. Fechar a janela e
+   abrir de novo → o caminho continua lá (persistido nesta máquina). "Limpar" → campo volta vazio;
+   fechar e abrir de novo confirma que ficou vazio.
+3. "+ Adicionar tecido" várias vezes → cada clique adiciona uma linha (nome + checkbox "Aceita
+   peça tampa-buraco" + "Remover"). Preencher nomes (ex.: "Tactel", "Dry fit"), marcar o checkbox
+   em alguns. "Remover" numa linha tira ela da lista antes de salvar.
+4. **Corrigido (dev.14x seguinte)**: digitar nos campos de nome deve escrever normalmente — a
+   versão original desta janela não tinha o `ThreadKeyboardRouter` (mesmo mecanismo de
+   ImageExportWindow/NestingWindow) e disparava os atalhos de teclado do Corel em vez de digitar.
+5. **Novo (dev.14x seguinte)**: com um documento aberto no Corel com camadas (ex.: "Tactel",
+   "Dry fit"), clique em "Buscar camadas do documento ativo" — deve adicionar uma linha por
+   camada ainda não presente na lista (desmarcada), sem duplicar as que já estavam lá (nem as que
+   só diferem em maiúsculas/espaços). Sem documento aberto, deve avisar o motivo, não travar.
+6. "Salvar tecidos" → mensagem de confirmação com a contagem. Fechar e abrir de novo → os tecidos
+   salvos (nome + marcação) devem reaparecer exatamente como ficaram.
+7. Dois tecidos com o mesmo nome (sem diferenciar maiúsculas/minúsculas ou espaços nas pontas) →
+   "Salvar tecidos" deve recusar com mensagem, sem apagar o que já estava salvo no arquivo.
+
+### 4bn. "Tentar peças tampa-buraco" no Encaixar peças (dev.14x, multiplicação e contorno real dev.15x seguinte, correção abaixo na dev.15x seguinte)
+
+**Correção importante (2026-11-30)**: achado pelo usuário em uso real — clicar em "Aplicar com
+tampa-buraco" fechava a janela "Encaixar peças" sem nenhuma mensagem (Apply/ApplyAreas tentavam
+reposicionar as peças tampa-buraco como se fossem peças reais da seleção, o que sempre falhava
+com `IndexOutOfRangeException` sem tratamento). Corrigido separando as posições reais das de
+tampa-buraco antes de chamar Apply/ApplyAreas/ApplyContour/ApplyContourAreas, e qualquer falha
+dali pra frente agora aparece como mensagem no rodapé, nunca mais fecha a janela sem avisar —
+reteste os passos 3-4 abaixo (e o passo 9, folhas) com atenção especial a isso.
+
+**Segunda correção (2026-11-30)**: depois da correção acima, a janela de confirmação ("Aproveitamento:
+X% → Y%...") abria ATRÁS da janela do Corel, sem o usuário perceber — por isso parecia que nada
+acontecia ao clicar em "Aplicar". Corrigido forçando a janela pra frente ao abrir (mesma causa raiz
+documentada em `ThreadKeyboardRouter`: esta hospedagem COM não garante foco/Z-order nativo só com
+`Activate()`). Confira especificamente: a janela de confirmação aparece NA FRENTE do Corel, sem
+precisar clicar em nada pra trazer ela à tona.
+
+Continuação de §4bm: agora "Encaixar peças" de fato lê o arquivo e tenta preencher sobras.
+
+**Quinta correção (2026-11-30)**: pedido do usuário — uma folha de 10 m com peças reais usando só
+5 m não deve esticar até os 10 m só pra caber tampa-buraco; a peça tampa-buraco só pode passar um
+pouco do que as peças reais já usam (nunca o nominal da folha). Corrigido: o cálculo de
+tampa-buraco por folha agora usa uma altura sob medida (o que as peças reais já usam + o que a
+maior candidata precisar), nunca a nominal da folha — **nunca altura livre** (uma tentativa
+anterior usou altura livre/null, mas isso quebra com "Começar pelo canto" num canto de baixo —
+achado pelo usuário, erro "escolha um canto de cima" mesmo com um canto de cima já escolhido, 1º
+print desta seção). Confira no passo 9 abaixo: com uma folha bem mais alta do que o necessário, a(s)
+peça(s) tampa-buraco aceita(s) deve(m) ficar perto de onde as peças reais terminam, nunca
+espalhadas até o topo nominal da folha — e confira especificamente com "Começar pelo canto" num
+canto de BAIXO (inferior esquerdo/direito), que foi o caso que quebrou.
+
+**Sexta correção (2026-11-30), sugestão do usuário**: o Corel travou de verdade ao tentar peças
+tampa-buraco em uso real. Causa provável: o desenho anterior abria o arquivo de reserva como um
+SEGUNDO documento e, pra cada peça aceita, ia e voltava (`Document.Activate()`) entre os dois
+documentos usando a área de transferência do Windows (Copiar/Colar) — um padrão COM bem mais
+arriscado do que operar dentro de um documento só. Reescrito a pedido do usuário: agora o arquivo
+de reserva é importado direto numa página nova chamada "TapaBuraco", dentro do PRÓPRIO documento
+ativo (nunca um segundo documento, nunca a área de transferência); aceitar copia as peças daquela
+página pra a camada de destino (dentro do MESMO documento) e apaga a página "TapaBuraco" ao final.
+**Reteste os passos acima do zero com atenção especial a travamentos** — a mudança troca a parte
+mais arriscada do mecanismo (nunca testada de fato dentro do Corel real). Confira também: depois
+de aceitar (ou cancelar), nenhuma página "TapaBuraco" sobra no documento; se o Corel travar no
+meio do teste, abra o documento de novo e tente outra vez — a próxima tentativa deve apagar
+sozinha qualquer página "TapaBuraco" deixada pela anterior, antes de criar uma nova.
+
+**Sétima correção (2026-11-30)**: achado pelo usuário em uso real (print) logo depois da sexta —
+"não foi possível reposicionar as peças — a seleção mudou desde a prévia", sem o usuário ter
+mexido em nada. Causa: ativar a página "TapaBuraco" pra importar (e voltar pra página original
+depois) esvazia a seleção atual — o mesmo tipo de bug de antes (trocar de DOCUMENTO ativo também
+esvaziava a seleção), agora com PÁGINA em vez de documento. Corrigido capturando a seleção
+(`Application.ActiveSelectionRange`) antes de mexer nas páginas e restaurando ela explicitamente
+(`ShapeRange.CreateSelection()`) depois de voltar — tanto ao ler as candidatas quanto ao apagar a
+página "TapaBuraco" no fim. Reteste o passo 1 (ler as peças tampa-buraco) com atenção: a seleção
+das peças reais na tela não pode mudar em nenhum momento, nem aparecer a mensagem acima.
+
+**Oitava correção (2026-11-30)**: achado pelo usuário em uso real (print + log,
+`pxtoolbox-integrated-2026-11-30.log`) logo depois da sétima — "não foi possível reposicionar as
+peças — falha inesperada — referência de objeto não definida para uma instância de um objeto". O
+registro de diagnóstico de "Falha inesperada" (novo nesta entrega — todo comando do painel agora
+grava tipo + pilha, nunca a mensagem, em `%LocalAppData%\PXToolBox\Dev\logs\`) apontou a pilha exata: um
+`NullReferenceException` dentro de `Shape/Layer.Group` com uma lista VAZIA de peças. Causa raiz: a
+"altura sob medida" (sexta correção) às vezes faz o reencaixe (peças reais + candidatas tampa-buraco
+juntas, com a altura mais apertada) empacotar PIOR do que o encaixe original só com as reais — ao
+ponto de alguma peça real que antes cabia ficar sem caber, numa folha ficando com ZERO peças reais
+depois de descartar as tampa-buraco (`RealPlacementsOnly`); "Agrupar por bloco" tentava então criar
+um grupo vazio pra essa folha, e o Corel recusa com um ponteiro nulo. Corrigido em duas camadas:
+(1) a altura sob medida agora é só uma preferência — se derrubar qualquer peça real que já cabia,
+tenta de novo com a altura nominal da folha antes de aceitar; (2) por segurança, uma folha sem
+NENHUMA peça (nem real nem tampa-buraco) nunca mais tenta formar um bloco (bug de robustez geral,
+não só deste fluxo — tem teste automatizado novo,
+`NestBlockOptionsTests.Apply_AreaWithNoPieces_SkipsTheBlock_NeverGroupsEmpty`). Reteste o mesmo
+cenário do print (contorno, rolo em folhas/várias áreas, "Agrupar por bloco" ligado) — sem a
+mensagem de falha inesperada, e nenhuma folha deve aparecer com 0 peças reais depois de aceitar.
+
+**Nona correção (2026-11-30)**: achado pelo usuário em uso real, direto depois da oitava — "a
+peça tampa-buraco foi duplicada 20 vezes" (reserva com 4 peças virou uma folha cheia delas). Causa:
+a correção da oitava, ao perceber que a altura sob medida ia derrubar uma peça real, caía pra
+altura NOMINAL da folha como "conserto" — e isso reabre exatamente o bug da quinta correção (uma
+folha de 10 m esticando até os 10 m só pra caber tampa-buraco), com tanto espaço livre que o
+reencaixe usa as 20 cópias permitidas de cada candidata (`FillerPieceFit.MaxCopiesPerCandidate`)
+pra preencher tudo. Corrigido removendo esse "conserto": quando a altura sob medida derrubaria uma
+peça real, a folha simplesmente fica SEM tampa-buraco (as peças reais mantêm o encaixe original,
+intocado) — nunca mais cai pra altura nominal. Reteste o mesmo cenário: ou a(s) peça(s)
+tampa-buraco aceitas ficam poucas e perto de onde as peças reais terminam, ou nenhuma é oferecida
+nessa folha — nunca uma folha lotada de cópias.
+
+**Décima correção (2026-12-01)**: achado pelo usuário em uso real, direto depois da nona — o mesmo
+arquivo de reserva (confirmado pelo usuário: 1 página, 1 camada, 4 grupos independentes — cada
+grupo é uma peça tampa-buraco) virava só **1 candidata** na leitura ("nenhuma das 1 peça(s)... coube
+nas sobras"). Causa: a leitura das candidatas olhava só pra `_stagingLayer` (a camada que o próprio
+PX cria na página de trabalho "TapaBuraco" antes de importar) — mas `Layer.Import(...)`, mesmo
+chamado nessa camada e com `MaintainLayers = false`, nem sempre deixa as formas importadas
+exatamente nela; o Corel pode colocar parte ou todas numa camada diferente dentro da mesma página
+de trabalho. Corrigido lendo as candidatas de TODAS as camadas da página de trabalho (que é isolada
+— só esta leitura mexe nela, nunca risco de pegar conteúdo de outra coisa), não só da camada
+criada pelo PX; camadas especiais (guias/desktop) continuam de fora. Reteste o mesmo arquivo de
+reserva (4 grupos): a mensagem deve reportar as 4 candidatas lidas (não 1), e o resto do fluxo
+(nona correção: sem exagerar até a altura nominal) continua valendo.
+
+**Décima primeira correção (2026-12-01)**: a décima correção não resolveu sozinha — o usuário
+confirmou que já estava testando o dev.170 e a mensagem continuava "nenhuma das 1 peça(s)".
+Causa real, confirmada pelo usuário com um teste manual (Arquivo › Importar no Corel): o próprio
+Import do Corel embrulha o conteúdo inteiro do arquivo de reserva num GRUPO SÓ, mesmo o arquivo em
+si tendo os 4 "Capuz" como objetos independentes, numa camada só (confirmado abrindo o arquivo
+`TapaBuraco.cdr` direto — painel Objetos mostrando 4 itens nomeados, sem agrupar). Corrigido
+desagrupando UMA VEZ (nunca recursivo) cada grupo de topo recém-importado, logo depois do Import,
+antes de ler as candidatas — promove os filhos (as 4 peças nomeadas) pra camada, sem desfazer um
+grupo de verdade que já fosse uma peça só feita de vários objetos (só o embrulho do Import é
+desfeito). Reteste o mesmo arquivo de reserva: a mensagem deve reportar as 4 candidatas lidas.
+
+**Décima segunda correção (2026-12-01)**: achado pelo usuário em uso real, direto depois da
+décima primeira — "importou só uma das peças do arquivo, aí desagrupou ela, e veio só um dos
+objetos". Ou seja: o desagrupar (décima primeira) estava certo, mas só tinha 1 peça pra desagrupar
+— o `Layer.Import(...)` (versão simples, sem retorno) só materializava de fato 1 das 4 peças do
+arquivo de reserva, mesmo pedindo pra importar o arquivo inteiro. Causa provável: `Import(...)`
+pode devolver antes do Corel terminar de materializar tudo — o VGCore tem o padrão de duas fases
+pra isso (`ImportEx(...)` devolve um `ICorelImportFilter` com `Finish()`, API confirmada por
+reflexão sobre `Corel.Interop.VGCore.dll` instalado nesta máquina). Corrigido trocando pra
+`ImportEx(...)` + `Finish()` explícito antes de desagrupar/ler as candidatas. **Comportamento não
+verificado dentro do CorelDRAW real** (só a troca de API, não testada ao vivo) — reteste o mesmo
+arquivo de reserva: a mensagem deve reportar as 4 candidatas lidas, cada uma reconhecível como uma
+peça inteira (não um fragmento).
+
+**Décima terceira correção (2026-12-01)**: achado pelo usuário em uso real, no "rolo em folhas" —
+"está marcando uma manga longa como tapa buraco mas só tem as mesmas 4 peças de capuz, e está
+aparecendo na prévia fora da área da montagem". Causa: `TryFillerPiecesSheets`/
+`TryFillerPiecesContourSheets` passam pra `FillerPieceFit.TryFit`/`TryFitContour` só as peças reais
+JÁ encaixadas NESTA folha, mas cada `NestItem`/`ContourPiece` mantém o índice da SELEÇÃO INTEIRA
+(ex.: a folha 2 começa depois de todas as peças já postas na folha 1 — se a folha 1 tem 55 peças, a
+folha 2 começa com índices 55, 56...). `TryFit`/`TryFitContour` exigem índice contíguo 0..N-1 pra
+separar peça real de tampa-buraco (tudo índice ≥ contagem de reais vira tampa-buraco) — uma peça
+real com índice já maior que a contagem de reais DESTA folha (ex.: 55 ≥ 3) caía sem querer na faixa
+reservada às candidatas: virava "tampa-buraco" na confirmação (rotulada com o nome de uma candidata
+qualquer da reserva, por coincidência de posição no cálculo) e sumia do encaixe de verdade (era
+filtrada por engano em `RealPlacementsOnly` antes de ir pro Corel) — exatamente o "manga longa
+virando Capuz" e o "fora da área" relatados. Corrigido reindexando as peças de cada folha pra
+0..N-1 antes de chamar `TryFit`/`TryFitContour` (`FillerPieceFit.Reindex`/`ReindexContour`) e
+devolvendo o índice original só depois de separar o que é real do que é tampa-buraco
+(`RestoreOriginalItems`/`RestoreOriginalPieces`), já que `ApplyAreas`/`_sources` só entendem o
+índice da seleção inteira. Coberto por 4 testes automatizados novos em `FillerPieceFitTests.cs`
+reproduzindo o índice alto e confirmando que a peça real nunca mais some nem vira candidata.
+Reteste "rolo em folhas" com uma reserva que tenha pelo menos 2 folhas (a segunda com poucas peças
+reais e índice inicial alto): confira que SÓ nomes da reserva aparecem como tampa-buraco na
+confirmação (nunca o nome de uma peça real da montagem) e que todas as peças reais da folha
+aparecem dentro da área dela na prévia, nunca fora.
+
+**Quarta correção (2026-11-30)**: achado pelo usuário em uso real — ao clicar em "Aplicar com
+tampa-buraco", a mensagem dizia "a seleção mudou desde a prévia" mesmo sem o usuário ter mexido em
+nada, e a janela "Encaixar peças" ia pra trás da janela do Corel de novo. Causa: abrir/achar a
+reserva troca o documento ativo do Corel pra ela — na hora de reposicionar as peças reais, o PX
+lia a seleção (vazia) da RESERVA, não a do documento de trabalho. Corrigido devolvendo o foco pro
+documento de trabalho assim que a reserva é lida, e reforçando a janela "Encaixar peças" pra
+frente também (mesmo truque do Topmost da confirmação). Confira: depois de ler a reserva, o
+documento ativo no Corel continua sendo o de trabalho (confira pela barra de título/aba), e
+"Aplicar com tampa-buraco" reposiciona de verdade, sem a mensagem de seleção mudada.
+
+**Terceira correção (2026-11-30)**: achado pelo usuário em uso real — o arquivo de reserva dele
+tem peças GENÉRICAS (usadas em vários tecidos), numa camada só, sem relação com o nome de nenhum
+tecido ("Camada 1") — e a mensagem "nenhuma peça tampa-buraco do tecido encontrada" aparecia
+sempre, porque a leitura só olhava a camada com o MESMO NOME do tecido. Corrigido: agora lê
+TODAS as camadas do arquivo de reserva como candidatas, pra qualquer tecido aceito — o nome da
+camada dentro da reserva não precisa mais bater com o nome do tecido.
+
+Preparação: crie um .cdr com 1-2 retângulos pequenos (ex.: 10×10cm), em qualquer camada (não
+precisa ter relação com nenhum tecido) — essa é a "reserva". Em "Tecidos (peças tampa-buraco)…",
+aponte esse arquivo e cadastre "Tactel" marcado como aceitando. Numa página separada do seu
+documento de trabalho, crie peças numa camada chamada "Tactel" que deixem uma sobra pequena ao
+encaixar (ex.: duas peças de 60×100cm numa página de 100×100cm, rolo/página — não várias áreas).
+
+1. Selecione essas peças ("Tactel") → "Encaixar peças…" → calcule (modo página ou rolo pela
+   caixa, SEM "Várias áreas"/"Separar por camada"). O botão "Tentar peças tampa-buraco…" deve
+   aparecer habilitado neste modo e também em "Pelo contorno real" (pedido do usuário,
+   2026-11-30 — ver passo 1b), sem ele em várias áreas/separar por camada.
+1b. **Pelo contorno real**: marque "Pelo contorno real" (em vez de "Pela caixa") e clique
+   "Calcular encaixe" — o botão "Tentar peças tampa-buraco…" só aparece DEPOIS do cálculo (o
+   contorno não calcula ao vivo). Repita os passos 2-7 abaixo nesse modo: a peça colada deve vir
+   com a rotação real do encaixe pelo contorno (0°/90°/180°/270°, não só 0°/90° como na caixa) —
+   confira visualmente se a peça tampa-buraco ficou na orientação mostrada na prévia, não girada
+   errado. Troque para "Várias áreas (retalhos)" com contorno marcado e confirme que o botão some
+   de novo.
+2. Clique em "Tentar peças tampa-buraco…". Com a reserva/tecido certos: abre a janela de
+   confirmação com "Aproveitamento: X% → Y%" e uma lista com checkbox por peça que coube. **Nunca
+   é obrigatório usar todas as peças distintas da reserva** — só entram as que couberem.
+2b. **Multiplicação (pedido do usuário, 2026-11-30)**: deixe uma sobra grande o bastante pra mais
+   de uma cópia da MESMA peça da reserva caber (ex.: reserva só com um retalho 10×10cm e uma sobra
+   de 10×30cm) — a janela de confirmação deve listar "Peça X — cópia 1/2" e "Peça X — cópia 2/2"
+   como linhas separadas, cada uma com seu próprio checkbox. Desmarcar só a cópia 2 e aplicar: só
+   uma cópia deve ser importada.
+3. Desmarque uma das peças listadas (se houver mais de uma, incluindo cópias da mesma peça) e
+   clique "Aplicar com tampa-buraco" — só as marcadas devem ser importadas.
+4. Confira no Corel: as peças reais foram reposicionadas (podem não estar mais exatamente onde
+   "Encaixar no Corel" sozinho teria deixado — é esperado, é um encaixe novo com as peças
+   tampa-buraco somadas) e as peças tampa-buraco aceitas apareceram como cópias novas, na mesma
+   camada da seleção original — a peça original na reserva (.cdr separado) deve continuar lá,
+   intacta.
+5. Confira a área de transferência do Windows depois: cole (Ctrl+V) em qualquer programa — deve
+   voltar a ser o que você tinha copiado antes de clicar em "Aplicar" (não a peça tampa-buraco).
+6. Ctrl+Z no documento de trabalho deve desfazer — em dois passos (primeiro a importação das
+   peças tampa-buraco, depois o reposicionamento das peças reais) — até voltar ao estado de antes
+   de calcular.
+7. Clique em "Tentar peças tampa-buraco…" de novo sem nenhuma peça que caiba (ex.: sobra muito
+   pequena) — deve avisar que nenhuma coube, sem abrir a janela de confirmação.
+8. Sem tecido cadastrado, ou cadastrado sem aceitar, ou sem arquivo configurado: o botão deve
+   avisar o motivo (texto no rodapé), nunca travar nem dar erro.
+9. **Rolo em folhas (pedido do usuário, 2026-11-30)**: marque "Rolo" e preencha "Altura da folha"
+   (ex.: peças que gerem 2-3 folhas) — SEM "Separar por camada". O botão "Tentar peças
+   tampa-buraco…" deve aparecer (pela caixa, ao vivo; pelo contorno, depois de "Calcular
+   encaixe"). Clique nele: a janela de confirmação deve mostrar CADA FOLHA separada (ex. "Folha
+   1", "Folha 2"), cada uma com seu próprio "Aproveitamento: X% → Y%" e suas próprias peças/cópias
+   — uma folha sem nenhuma que coube aparece só com a linha de aproveitamento, sem peças. Aceite
+   peças de folhas diferentes ao mesmo tempo (inclusive a MESMA peça da reserva repetida em folhas
+   diferentes) e confira: cada peça tampa-buraco foi parar na folha certa, a reposição das peças
+   reais afetou todas as folhas corretamente (compare com "Encaixar no Corel" sem tampa-buraco), e
+   com "Agrupar por bloco, lado a lado" marcado as peças tampa-buraco acompanham a folha quando
+   ela se move (lado a lado em vez de empilhada). Marque "Várias áreas (retalhos)" (nomes
+   digitados, não folhas) — o botão deve sumir (continua fora do escopo).
+
+### 4bo. "Nome do perfil" como tecido do bloco / peças tampa-buraco (dev.14x seguinte)
+
+Pedido do usuário (2026-11-27): o nome digitado em "Nome do perfil" (seção Perfis, Encaixar
+peças) passa a ser o "tecido" usado pra nomear blocos (fora de "Separar por camada") e pra
+"Tentar peças tampa-buraco" — evita digitar/bater o nome da camada à mão.
+
+1. Sem "Separar por camada": selecione peças, "Várias áreas" (ou rolo em folhas) com "Agrupar
+   por bloco" marcado, SEM nada em "Nome do perfil" → bloco sai sem tecido ("bloco_Folha 1",
+   como antes). Digite "Tactel" em "Nome do perfil" → recalcule (mude qualquer campo) → bloco
+   deve sair "bloco_Tactel — Folha 1".
+2. "Separar por camada" marcado, com camadas reais de nomes diferentes (ex.: "Tactel", "Dry
+   fit") e qualquer coisa em "Nome do perfil" (ex.: "Tactel") → os blocos devem continuar vindo
+   pelo nome de CADA camada real, nunca pelo nome do perfil (confirma que não dá pra ficar
+   "Tactel — Tactel — ..." nem perder a Dry fit).
+3. Modo página/rolo simples (sem áreas, sem separar por camada): calcule, clique em "Tentar
+   peças tampa-buraco…" sem nada em "Nome do perfil" → tecido vem da camada da seleção, como
+   nas versões anteriores (dev.144/145). Preencha "Nome do perfil" com um tecido cadastrado em
+   "Tecidos (peças tampa-buraco)" e clique de novo → agora usa o nome do perfil, mesmo que a
+   camada real da seleção tenha outro nome.
+
+### 4bp. Correção: nome do arquivo em branco usa a pasta do DOCUMENTO, não a de saída (dev.14x seguinte)
+
+Pedido do usuário (2026-11-27): a entrega anterior (§4bl) usava, por engano, a pasta de SAÍDA da
+exportação (destino escolhido na etapa 1) na 3ª parte do nome "Data - tecido - pasta". O correto
+é a pasta onde o DOCUMENTO (.cdr) está salvo — pastas independentes, que podem até coincidir.
+"Abrir a pasta de exportação ao terminar" continua abrindo a pasta de SAÍDA, sem mudança.
+
+1. Salve o documento de trabalho numa pasta com nome claro (ex.: "C:\Pedidos\TesteRibana\arte.cdr").
+   Configure a pasta de saída da exportação para OUTRO lugar (ex.: "C:\Exportações") — de propósito,
+   diferente da pasta do documento.
+2. "Exportar" → etapa 2, deixe "Nome do arquivo" em branco → etapa 3 (revisão): o resumo deve
+   mostrar "...- TesteRibana" (nome da pasta do DOCUMENTO), nunca "...- Exportações" (pasta de
+   saída).
+3. Exporte. Confira o arquivo gerado em "C:\Exportações": o nome deve terminar em "- TesteRibana",
+   não em "- Exportações".
+4. Marque "Abrir a pasta de exportação ao terminar" e exporte de novo — o Explorer deve abrir em
+   "C:\Exportações" (a pasta de SAÍDA), não na pasta do documento.
+5. Com o documento ainda não salvo (Ctrl+N, não salvar): nome do arquivo em branco deve terminar
+   em "- Documento não salvo", sem travar nem dar erro.
+
+### 4bq. "Nomear ribana" (dev.14x seguinte; seleção simplificada 2026-12-15)
+
+Pedido do usuário (2026-11-27, ajustado 2026-12-15): duplicar a peça selecionada (só ela, sem
+precisar de um texto de referência), estampar o nome da pasta do documento (texto centralizado,
+1 cm menor que a peça, branco com contorno preto), e agrupar os dois com esse nome.
+
+1. Salve o documento numa pasta com nome claro (ex.: "C:\Pedidos\TesteRibana\arte.cdr").
+2. Selecione só a peça (um retângulo/grupo qualquer, 1 objeto) → clique em "Nomear ribana"
+   (Cadastro de moldes).
+3. Confira: apareceu um grupo novo (peça duplicada + texto "TesteRibana" centralizado), branco com
+   contorno preto. O texto deve caber dentro da peça com ~1 cm de margem na dimensão mais apertada.
+   O grupo deve se chamar "TesteRibana". A peça original deve continuar exatamente como estava
+   (não entrou no grupo).
+4. Selecione 0 objetos, ou 2+ objetos → deve recusar com mensagem clara, sem alterar nada.
+5. Com o documento ainda não salvo (Ctrl+N) → deve avisar que precisa salvar numa pasta, sem
+   travar.
+6. Ctrl+Z deve desfazer tudo de uma vez (duplicação, texto novo e agrupamento).
+
+### 4br. "Buscar nomes dos perfis de Encaixar peças" em Tecidos (dev.14x seguinte)
+
+Pedido do usuário (2026-11-27): os nomes já salvos em "Encaixar peças" › Perfis devem aparecer
+como opção pra cadastrar em "Tecidos (peças tampa-buraco)", sem digitar de novo.
+
+1. Em "Encaixar peças" › Perfis, salve 2-3 perfis com nomes diferentes (ex.: "Tactel", "Dry fit").
+2. Abra "Tecidos (peças tampa-buraco)…" → clique em "Buscar nomes dos perfis de Encaixar peças" →
+   deve adicionar uma linha (desmarcada) por nome de perfil salvo, sem duplicar nomes já na lista.
+3. Clique de novo sem ter salvo nenhum perfil novo → deve avisar "nenhum nome novo", sem duplicar.
+4. Sem nenhum perfil salvo nesta máquina ainda → deve avisar isso, sem travar.
+
+### 4bs. "PX Validator" (MVP) — Validação (dev.15x seguinte)
+
+Pedido do usuário (2026-11-29, roadmap mestre item 4): confere a página ativa por erros comuns de
+produção antes de montar/exportar, sem nenhum contrato novo com o Nexor (decisão desta entrega).
+
+1. Com um documento simples montado (2+ peças, pelo menos uma camada), abra Montagem → Validação →
+   "Validar documento (PX Validator)…" — a validação deve rodar sozinha ao abrir a janela.
+2. Clique numa linha da lista de achados → o objeto correspondente deve ficar selecionado no Corel
+   (zoom/scroll até ele, se for o caso). "Anterior"/"Próximo" devem passear só pelos achados
+   Bloqueante/Aviso (nunca Informativo), com volta ao início/fim.
+3. Marque/desmarque algumas das 8 categorias, feche e abra a janela de novo (ou reabra o painel) →
+   as marcações devem continuar como estavam (persistidas nesta máquina).
+4. Digite "fontes aprovadas" (ex.: "Arial") com um texto artístico de outra fonte na página → deve
+   aparecer um Aviso de fonte; com a lista vazia, nenhum aviso de fonte deve aparecer.
+5. Digite uma linha "CAM1=2" em "quantidade esperada" sem nenhuma peça marcada com esse tipo
+   (painel › Tipo de peça) → deve aparecer um achado Bloqueante de peça ausente; feche e reabra a
+   janela → o campo deve voltar vazio (nunca é lembrado).
+6. Monte um PowerClip vazio (de propósito) → deve aparecer um achado Bloqueante.
+7. Posicione um texto (nome/número) fora da peça que o contém → deve aparecer um achado Bloqueante,
+   com a seleção indo pro texto, não pra peça.
+8. Cole uma peça por engano bem em cima de outra igual → deve aparecer um achado de duplicata; a
+   mesma peça repetida mas espalhada pelo encaixe (normal) não deve gerar esse achado.
+9. Camada cujo nome não está cadastrado em "Tecidos (peças tampa-buraco)…" → deve aparecer um
+   Aviso; cadastre o nome lá e valide de novo → o aviso deve desaparecer.
+10. "Copiar relatório" deve copiar um texto com o resumo e cada achado (severidade, categoria,
+    onde, problema, sugestão).
+11. Sem documento aberto no Corel → deve avisar isso na janela, sem travar.
+
+### 4bt. "Configurações" — exportar/importar TODAS as configurações do PX Tool Box (dev.15x seguinte)
+
+Pedido do usuário (2026-11-30): uma categoria nova no painel, acima de "Diagnóstico", pra
+exportar/importar de uma vez TODAS as configurações das ferramentas do PX Tool Box nesta
+máquina — sem precisar abrir o ListForge Integrado (diferente do par já existente lá,
+"Exportar/Importar preferências…", que é mais estreito e fica fora deste roteiro).
+
+Preparação: configure algo visível em cada ferramenta antes de exportar — pelo menos 1 perfil em
+"Encaixar peças", 1 tecido em "Tecidos (peças tampa-buraco)", uma configuração de moldes
+diferente do padrão, alguma categoria desmarcada no PX Validator, e reordene/oculte 1-2 seções do
+painel (Personalizar painel…) e marque 1-2 favoritos.
+
+1. Painel → Configurações → "Exportar configurações…" → salve o .json. Confira (abrindo o
+   arquivo num editor de texto) que NENHUM caminho de pasta/arquivo aparece nele (nem o da
+   reserva de peças tampa-buraco, nem a pasta de saída de "Exportar imagem").
+2. Numa segunda máquina (ou mude tudo nesta mesma antes de importar: apague perfis, tecidos,
+   troque as configurações de moldes, restaure o layout padrão do painel) → "Importar
+   configurações…" → escolha o arquivo.
+3. Confira o resumo que aparece antes de confirmar (campos reconhecidos; campos incompatíveis,
+   se houver) → confirme.
+4. Confira: um arquivo de backup novo apareceu na pasta de configuração do PX DEV
+   (`%LocalAppData%\PXToolBox\Dev\config\`), com o estado de ANTES de importar.
+5. Favoritos, layout e personalização do painel devem valer imediatamente, sem precisar reabrir
+   nada. Abra "Encaixar peças", "Tecidos (peças tampa-buraco)…" e a janela de moldes → os perfis,
+   tecidos e configurações de moldes devem vir do arquivo importado.
+6. Clique em "Importar configurações…" com um arquivo de outro programa (ex.: um .json qualquer,
+   ou o exportado por "ListForge Integrado › Configurações › Exportar preferências…") → deve
+   recusar com mensagem clara ("não é um arquivo de configurações do PX Tool Box DEV"), sem
+   alterar nada.
+7. Exporte de novo sem ter configurado nada em alguma ferramenta (ex.: nunca usou "Exportar
+   imagem") → importar esse arquivo noutra máquina não deve apagar as opções de "Exportar
+   imagem" que já estavam lá (campo ausente nunca apaga o que já existe).
+
+### 4bu. Janelas do PX aparecem na barra de tarefas (dev.15x seguinte)
+
+Pedido do usuário (2026-11-30): ao clicar no Corel fora de uma janela do PX, ela ia pra trás do
+Corel e só dava pra recuperar minimizando o Corel (sem aparecer na barra de tarefas/Alt+Tab).
+Corrigido pra "Encaixar peças", "Dividir em partes (Slice)", "Validar molde", "Manual de uso" e
+"Roteiro de capturas" (`ShowInTaskbar` ligado) — janelas MODAIS (confirmação de tampa-buraco,
+Personalizar painel, Notas da versão) continuam de propósito fora da barra de tarefas, igual a
+qualquer diálogo modal do Windows.
+
+1. Abra "Encaixar peças…" → confira que aparece um ícone próprio na barra de tarefas do Windows
+   (e no Alt+Tab), como qualquer outro programa (ex.: o "Revisão de Produção" do SISBolt).
+2. Clique no Corel (fora da janela do PX) — a janela do PX fica atrás, como esperado (é normal,
+   duas janelas se sobrepondo). Clique no ícone dela na barra de tarefas (ou Alt+Tab) → deve voltar
+   pra frente, SEM precisar minimizar o Corel.
+3. Repita com "Dividir em partes (Slice)…", "Cadastro de moldes → Validar molde", "Manual de uso"
+   e "Diagnóstico → Roteiro de capturas".
+4. Confira que a confirmação de "Tentar peças tampa-buraco…", "Personalizar painel…" e "Notas da
+   versão" continuam SEM ícone na barra de tarefas (são diálogos modais — Fechar/Cancelar primeiro).
+
+### 4bv. Prévia das peças tampa-buraco antes de confirmar (dev.17x seguinte)
+
+Pedido do usuário (2026-12-01): antes de "Tentar peças tampa-buraco…", a única visualização era a
+lista de checkboxes (nome + medida) na janela de confirmação — nenhum desenho de onde cada peça
+ficaria. Agora, assim que o cálculo encontra candidatas que cabem (antes de abrir a confirmação), a
+própria prévia da janela "Encaixar peças" (a mesma que já desenha as peças reais em azul/laranja)
+ganha um retângulo verde tracejado por peça candidata, na posição exata onde ela entraria — nos 4
+modos (página/rolo pela caixa, pelo contorno real, rolo em folhas pela caixa, rolo em folhas pelo
+contorno). Cancelar/recusar todas tira o verde sem mexer nas peças reais; confirmar aplica no Corel
+e a prévia passa a mostrar só as peças ACEITAS (nunca as recusadas), batendo com o que foi
+importado de verdade.
+
+Pedido do usuário (2026-12-01, mesmo dia): marcar/desmarcar um checkbox na janela de confirmação
+atualiza a prévia NA HORA, sem esperar "Aplicar" — a candidata desmarcada fica vermelha/desbotada
+(opacidade menor) em vez de desaparecer da tela, pra dar pra comparar visualmente o que entra e o
+que sai só olhando a prévia, folha por folha quando houver mais de uma.
+
+1. Calcule um encaixe (qualquer modo) com sobra suficiente pra alguma peça tampa-buraco caber, e
+   clique em "Tentar peças tampa-buraco…".
+2. Antes da janela de confirmação aparecer (ou atrás dela, já visível na prévia por baixo): confira
+   que a prévia já mostra retângulos verdes tracejados nas posições das candidatas que couberam —
+   tooltip com o nome da peça e "(tampa-buraco)".
+3. Com a janela de confirmação aberta, desmarque um dos checkboxes → confira que a peça
+   correspondente na prévia muda pra vermelho/desbotado NA HORA (sem fechar/clicar em nada),
+   mantendo o tamanho e a posição; marque de novo → volta pro verde. Repita em mais de uma linha.
+4. Clique em "Cancelar" (ou desmarque todas e aplique) → a prévia volta a mostrar só as peças reais,
+   sem nenhum verde nem vermelho.
+5. Repita, mas aceite só ALGUMAS das candidatas (desmarque outras) e clique em "Aplicar" → confira
+   que a prévia, depois de aplicar, mostra só as aceitas em verde — as recusadas não aparecem mais.
+6. Repita pelo menos uma vez no modo "rolo em folhas" (pela caixa ou contorno) — confira que cada
+   peça verde/vermelha aparece na folha certa, na posição certa dentro dela (não deslocada pra outra
+   folha), inclusive ao marcar/desmarcar candidatas de folhas diferentes em sequência.
+
+### 4bw. "Converter texto em curvas" — mesmo em grupos e PowerClips (dev.18x seguinte)
+
+Pedido do usuário (2026-12-07): converter todo texto da seleção em curvas de uma vez, sem precisar
+achar/soltar cada um escondido dentro de grupo ou de PowerClip — Montagem, perto de "Resetar
+ângulo" ("Converter texto em curvas"). Desce em `Shapes` (grupo) e em `PowerClip.Shapes` (conteúdo
+recortado), em qualquer profundidade e combinação; não reconstrói grupo nem move nada na pilha —
+`Shape.ConvertToCurves()` muda o mesmo objeto no lugar.
+
+1. Selecione um texto solto (fora de grupo) → clique em "Converter texto em curvas" → o objeto
+   passa a ser curva (confira clicando com a ferramenta de forma, ou olhando as propriedades);
+   nome e marcações (Tamanho Padrão, Esticar…) continuam no objeto.
+2. Monte um grupo com um texto e uma curva juntos, selecione o grupo → converta → o texto dentro
+   vira curva, a curva não muda, e o grupo continua o MESMO objeto (não foi desfeito/refeito).
+3. Coloque um texto dentro de um PowerClip (Efeitos > PowerClip) e selecione o contêiner →
+   converta → o texto recortado vira curva; o contêiner do PowerClip não é alterado.
+4. Combine os dois: grupo dentro do conteúdo de um PowerClip, com texto dentro do grupo → converta
+   o PowerClip → o texto no fundo da pilha também é achado e convertido.
+5. Selecione um texto e um objeto que já é curva juntos → converta → só o texto muda; a curva fica
+   exatamente como estava (sem erro, sem alterar nada nela).
+6. Selecione algo sem nenhum texto em lugar nenhum (nem dentro de grupos/PowerClips) → deve avisar
+   "Nenhum texto encontrado na seleção…", sem alterar nada.
+7. Confira Ctrl+Z: a seleção/aparência de antes volta (grupo, PowerClip e texto originais).
+8. Atenção ao testar com NO/NU/AP/TS: depois de convertido, o objeto não segue mais a variável —
+   use só numa montagem já definitiva (o tooltip do botão avisa isso).
 
 ### 5. Registrar o resultado
 

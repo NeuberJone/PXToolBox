@@ -54,5 +54,35 @@ namespace PXToolBox.Tests
             Assert.False(none.IsSuccess);
             Assert.Single(document.Exported);
         }
+
+        [Fact]
+        public void ZeroWidthOrHeight_Explains_WithoutExportingAnything()
+        {
+            // Seleção com objeto(s), mas caixa sem largura (ex.: uma linha reta vertical): nunca testado
+            // antes — a mensagem existe desde a v1 do serviço (docs/reference-feature-roadmap.md, S2).
+            var document = new FakeDocument();
+
+            var result = new SliceThumbnailService().Read(document, Art(0, 50), 1, _folder);
+
+            Assert.False(result.IsSuccess);
+            Assert.Equal("A seleção não tem largura e altura para a miniatura.", result.Message);
+            Assert.Empty(document.Exported);
+        }
+
+        [Fact]
+        public void TallerThanWide_ScalesByHeight_KeepingTheLongestSideAt600Pixels()
+        {
+            // O primeiro teste só cobre arte mais larga que alta (Math.Max escolhe width); esta cobre o
+            // outro lado da mesma fórmula, com a altura dominando a escala.
+            var document = new FakeDocument { ExportBytes = new byte[] { 9 } };
+
+            // 1 mm = 2 unidades do documento: 100 × 400 unidades = 50 × 200 mm.
+            var result = new SliceThumbnailService().Read(document, Art(100, 400), 2, _folder);
+
+            Assert.True(result.IsSuccess, result.Message);
+            Assert.Equal((50.0, 200.0), (result.Value!.WidthMm, result.Value.HeightMm));
+            var (_, width, height) = Assert.Single(document.Exported);
+            Assert.Equal((150, 600), (width, height));
+        }
     }
 }

@@ -44,7 +44,7 @@ namespace PXToolBox.Tests
             NestingProfileStore.Save(new[]
             {
                 new NestingProfile { Name = " Rolo 160 ", Area = NestingProfileArea.Roll, RollWidth = "160", RollHeight = "300", GroupBlocks = true, BlockGap = "0,5", Legends = true, SplitByLayer = true, Method = NestingProfileMethod.Contour,
-                    Rotation = NestingProfileRotation.HalfTurn, RotationLimit = NestingProfileRotation.HalfTurn, SearchBest = true, TimeLimit = "45", Margin = "1", Spacing = "0,3", ContourCell = "2" },
+                    Rotation = NestingProfileRotation.HalfTurn, RotationLimitEnabled = false, RotationLimit = NestingProfileRotation.HalfTurn, SearchBest = true, TimeLimit = "45", Margin = "1", Spacing = "0,3" },
                 new NestingProfile { Name = "Retalhos", Area = NestingProfileArea.Areas, AreasText = "A: 50 x 50\r\n30 x 30",
                     AreaOrder = NestAreaOrder.SmallestFirst, DrawAreas = false, ResizePage = true, Origin = NestOrigin.BottomRight },
             });
@@ -52,10 +52,11 @@ namespace PXToolBox.Tests
             var (profiles, _, _) = NestingProfileStore.Load();
             Assert.Equal(new[] { "Rolo 160", "Retalhos" }, profiles.Select(p => p.Name));
             var roll = profiles[0];
-            Assert.Equal((NestingProfileArea.Roll, "160", NestingProfileMethod.Contour, NestingProfileRotation.HalfTurn, true, "45", "1", "0,3", "2"),
-                (roll.Area, roll.RollWidth, roll.Method, roll.Rotation, roll.SearchBest, roll.TimeLimit, roll.Margin, roll.Spacing, roll.ContourCell));
+            Assert.Equal((NestingProfileArea.Roll, "160", NestingProfileMethod.Contour, NestingProfileRotation.HalfTurn, true, "45", "1", "0,3"),
+                (roll.Area, roll.RollWidth, roll.Method, roll.Rotation, roll.SearchBest, roll.TimeLimit, roll.Margin, roll.Spacing));
             var scraps = profiles[1];
             Assert.Equal((NestingProfileRotation.HalfTurn, NestingProfileRotation.QuarterTurns), (roll.RotationLimit, scraps.RotationLimit));
+            Assert.Equal((false, true), (roll.RotationLimitEnabled, scraps.RotationLimitEnabled)); // "Retalhos" não definiu: vale o padrão da janela (ativado)
             Assert.Equal((NestingProfileArea.Areas, "A: 50 x 50\r\n30 x 30", NestAreaOrder.SmallestFirst, false, true, NestOrigin.BottomRight),
                 (scraps.Area, scraps.AreasText, scraps.AreaOrder, scraps.DrawAreas, scraps.ResizePage, scraps.Origin));
             Assert.Equal(NestOrigin.TopLeft, roll.Origin);
@@ -64,6 +65,23 @@ namespace PXToolBox.Tests
             Assert.Equal(("0,5", true), (roll.BlockGap, roll.Legends));
             Assert.Equal(("2", false), (scraps.BlockGap, scraps.Legends));
             Assert.Equal((true, false), (roll.SplitByLayer, scraps.SplitByLayer));
+        }
+
+        [Fact]
+        public void Store_RoundTripsPieceTypeRotations_AndOldProfilesStayEmpty()
+        {
+            NestingProfileStore.Save(new[]
+            {
+                new NestingProfile { Name = "Com tipo", PieceTypeRotations = { ["CAM2"] = NestingProfileRotation.QuarterTurns, ["REG1"] = NestingProfileRotation.None } },
+                new NestingProfile { Name = "Sem tipo" }, // perfil de antes da dev.127: dicionário vazio, nenhuma mudança de comportamento
+            });
+
+            var (profiles, _, _) = NestingProfileStore.Load();
+
+            var withType = profiles.Single(p => p.Name == "Com tipo");
+            Assert.Equal(new[] { ("CAM2", NestingProfileRotation.QuarterTurns), ("REG1", NestingProfileRotation.None) },
+                withType.PieceTypeRotations.OrderBy(kv => kv.Key).Select(kv => (kv.Key, kv.Value)).ToArray());
+            Assert.Empty(profiles.Single(p => p.Name == "Sem tipo").PieceTypeRotations);
         }
 
         [Fact]
@@ -85,6 +103,7 @@ namespace PXToolBox.Tests
             Assert.Equal(("2", false), (old.BlockGap, old.Legends));   // antes da dev.119: 2 cm, sem legenda
             Assert.False(old.SplitByLayer);
             Assert.Equal(NestingProfileRotation.QuarterTurns, old.RotationLimit);   // antes da dev.120: sem limite
+            Assert.True(old.RotationLimitEnabled);   // antes da dev.131 (toggle): a restrição era sempre aplicada
         }
 
         [Theory]

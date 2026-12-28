@@ -93,6 +93,13 @@ namespace PXToolBoxDev
             RunWithWorkspace("Definir objetos", (ws, doc) => _moldDefine.Define(ws.ActiveSelection, doc.ActivePage, (CorelWorkspaceAdapter)ws, pieceName, size));
         }
 
+        /// <summary>"Nomear ribana" (pedido do usuário, 2026-11-27; seleção simplificada para só a
+        /// peça, 2026-12-15): duplica a peça selecionada, centraliza um texto branco com contorno
+        /// preto com o nome da pasta do documento (1 cm menor que a peça) e agrupa os dois, com esse
+        /// mesmo nome — ver RibanaNamingService.</summary>
+        private void OnNameRibana(object sender, RoutedEventArgs e) =>
+            RunWithWorkspace("Nomear ribana", (ws, doc) => _ribanaNaming.NameRibana(ws.ActiveSelection, (CorelWorkspaceAdapter)ws, doc.FullFileName));
+
         private void OnMoldCreateLayers(object sender, RoutedEventArgs e)
         {
             var pieceType = PieceTypeCode.All[Math.Max(0, MoldPieceTypeCombo.SelectedIndex)];

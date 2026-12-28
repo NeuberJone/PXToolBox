@@ -9,6 +9,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Shapes;
+using PXToolBox.Core.Naming;
 using PXToolBox.Core.Nesting;
 using PXToolBox.Core.Result;
 using PXToolBox.Outputs.Tools;
@@ -22,6 +23,11 @@ namespace PXToolBoxDev.Nesting
     /// modal e uma só (<see cref="ShowFor"/>), como a janela do Slice.</summary>
     public partial class NestingWindow : Window
     {
+        /// <summary>Tamanho do quadradinho da grade do "Pelo contorno real" (<see cref="ContourNester.Nest"/>),
+        /// fixo desde que o campo "Precisão do contorno" saiu da janela (docs/ARCHITECTURE.md, 106) — bem fino
+        /// pra nunca ser a causa de folga na distância entre peças, à custa de calcular mais devagar.</summary>
+        private const double ContourCellMm = 2;
+
         private static readonly CultureInfo DisplayCulture = CultureInfo.GetCultureInfo("pt-BR");
         private static NestingWindow? _open;
         private readonly ThreadKeyboardRouter _keyboardRouter;
@@ -34,6 +40,26 @@ namespace PXToolBoxDev.Nesting
         private AreaNestResult<NestResult, NestItem>? _areasResult;
         private AreaNestResult<ContourNestResult, ContourPiece>? _contourAreasResult;
         private IReadOnlyList<int> _sources = Array.Empty<int>();
+
+        /// <summary>Entradas que produziram <see cref="_result"/> (modo página/rolo pela caixa, sem
+        /// áreas/camadas/contorno) — guardadas pra "Tentar peças tampa-buraco" rodar o mesmo cálculo de
+        /// novo com as candidatas somadas, sem repetir leitura de campos. Null fora desse modo.</summary>
+        private (IReadOnlyList<NestItem> Items, double Width, double? Height, double Margin, double Spacing,
+            bool Turns, NestOrder Order, NestOrigin Origin)? _plainNestInputs;
+
+        /// <summary>Igual <see cref="_plainNestInputs"/>, mas do cálculo pelo contorno real (modo
+        /// página/rolo, sem áreas/camadas) — pedido do usuário, 2026-11-30: "Tentar peças
+        /// tampa-buraco" também pelo contorno. Null fora desse modo.</summary>
+        private (IReadOnlyList<ContourPiece> Pieces, double Width, double? Height, double Margin, double Spacing,
+            ContourNester.Rotations Rotations, double Cell, NestOrder Order, NestOrigin Origin)? _contourNestInputs;
+
+        /// <summary>Igual acima, mas do rolo em folhas do mesmo tecido (<see cref="_areasResult"/>
+        /// quando veio de "sheets && !split") — pedido do usuário, 2026-11-30: preenche sobras de
+        /// CADA folha, não só de uma área só. Null fora desse modo.</summary>
+        private (double Margin, double Spacing, bool Turns, NestOrder Order, NestOrigin Origin)? _sheetsNestInputs;
+
+        /// <summary>Igual acima, mas pelo contorno real (<see cref="_contourAreasResult"/>).</summary>
+        private (double Margin, double Spacing, ContourNester.Rotations Rotations, double Cell, NestOrder Order, NestOrigin Origin)? _contourSheetsNestInputs;
         private CancellationTokenSource? _calculation;
         private int _generation;
         private readonly List<TextBox> _quantityBoxes = new List<TextBox>();
@@ -42,6 +68,15 @@ namespace PXToolBoxDev.Nesting
 
         /// <summary>Desenha de novo a prévia de página/rolo (para mostrar ou esconder o original sem recalcular).</summary>
         private Action? _redraw;
+
+        /// <summary>Mesma escala (mm → canvas) de <see cref="_redraw"/>, guardada à parte pra "Tentar
+        /// peças tampa-buraco" (<see cref="NestingWindow.FillerPieces"/>) sobrepor a prévia sem
+        /// recalcular nem reabrir a escolha de área — pedido do usuário, 2026-12-01: ver as peças
+        /// tampa-buraco na prévia antes de confirmar/aplicar no Corel. Em área única é a escala
+        /// direto (<see cref="SingleFrame"/>); em áreas/folhas é a mesma de <see cref="AreaFrames"/> —
+        /// a posição (Left/Top) de cada folha continua vindo de <see cref="_areasResult"/>/<see
+        /// cref="_contourAreasResult"/>.</summary>
+        private Func<double, double>? _lastScale;
 
         public NestingWindow(NestingSelection selection, INestingHost? host = null)
         {
@@ -58,7 +93,7 @@ namespace PXToolBoxDev.Nesting
             if (last != null) FillFields(last);
 
             // Ligados depois do InitializeComponent, para não reagir aos valores iniciais do XAML.
-            foreach (var field in new[] { RollWidth, RollHeight, AreasText, AreaMargin, Spacing, ContourCell, TimeLimit, BlockGap })
+            foreach (var field in new[] { RollWidth, RollHeight, AreasText, AreaMargin, Spacing, TimeLimit, BlockGap })
                 field.TextChanged += OnInputsChanged;
             UseQuantities.Checked += OnUseQuantitiesChanged;
             UseQuantities.Unchecked += OnUseQuantitiesChanged;
@@ -69,13 +104,20 @@ namespace PXToolBoxDev.Nesting
                          {
                              PageMode, RollMode, AreasMode, AreasAsTyped, AreasSmallestFirst, AreasLargestFirst, ResizePage,
                              OriginTopLeft, OriginTopRight, OriginBottomLeft, OriginBottomRight,
-                             BoxMethod, ContourMethod, NoRotation, HalfTurn, QuarterTurns, LimitNone, LimitHalfTurn, LimitQuarterTurns,
+                             BoxMethod, ContourMethod, NoRotation, HalfTurn, QuarterTurns, LimitEnabled, LimitNone, LimitHalfTurn, LimitQuarterTurns,
                              SearchBest, SplitByLayer,
                          })
             {
                 toggle.Checked += OnInputsChanged;
                 toggle.Unchecked += OnInputsChanged;
             }
+
+            // Painel do limite só aparece com o toggle ativo (desativado = sem limite, igual a "Não travar ângulo").
+            LimitEnabled.Checked += OnLimitEnabledChanged;
+            LimitEnabled.Unchecked += OnLimitEnabledChanged;
+            UpdateLimitOptionsVisibility();
+
+            foreach (var (_, combo) in PieceTypeCombos) combo.SelectionChanged += OnInputsChanged;
 
             UpdatePlan();
         }
@@ -146,6 +188,13 @@ namespace PXToolBoxDev.Nesting
             _redraw?.Invoke();
         }
 
+        /// <summary>Só mostra/esconde as opções do limite; o recálculo em si já é feito por <see cref="OnInputsChanged"/>
+        /// (ligado ao mesmo Checked/Unchecked do toggle).</summary>
+        private void OnLimitEnabledChanged(object sender, RoutedEventArgs e) => UpdateLimitOptionsVisibility();
+
+        private void UpdateLimitOptionsVisibility() =>
+            LimitOptions.Visibility = LimitEnabled.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+
         /// <summary>Folhas do rolo com "Agrupar por bloco": lado a lado (o cálculo empilha). Áreas digitadas já
         /// ficam lado a lado.</summary>
         private AreaNestResult<TResult, TItem> Laid<TResult, TItem>(AreaNestResult<TResult, TItem> result) =>
@@ -200,10 +249,13 @@ namespace PXToolBoxDev.Nesting
             return readable;
         }
 
+        /// <summary>Em ordem alfabética (pedido do usuário, 2026-11-30) — só pra exibição: o arquivo
+        /// continua na ordem de salvamento (<see cref="_profiles"/>, usada por Salvar/Excluir), já
+        /// testada em <c>NestingProfileTests</c>.</summary>
         private void ShowProfiles()
         {
             ProfileList.Children.Clear();
-            foreach (var profile in _profiles)
+            foreach (var profile in _profiles.OrderBy(p => p.Name, StringComparer.Create(DisplayCulture, ignoreCase: true)))
             {
                 var button = new Button { Content = profile.Name, Tag = profile, Margin = new Thickness(0, 4, 6, 0), Padding = new Thickness(8, 3, 8, 3) };
                 button.Click += OnUseProfile;
@@ -229,13 +281,17 @@ namespace PXToolBoxDev.Nesting
             Spacing = Spacing.Text,
             Origin = ChosenOrigin,
             Method = ByContour ? NestingProfileMethod.Contour : NestingProfileMethod.Box,
-            ContourCell = ContourCell.Text,
-            Rotation = QuarterTurns.IsChecked == true ? NestingProfileRotation.QuarterTurns
+            Rotation = FreeRotation.IsChecked == true ? NestingProfileRotation.FreeAngle
+                : QuarterTurns.IsChecked == true ? NestingProfileRotation.QuarterTurns
                 : HalfTurn.IsChecked == true ? NestingProfileRotation.HalfTurn
                 : NestingProfileRotation.None,
-            RotationLimit = LimitNone.IsChecked == true ? NestingProfileRotation.None
+            RotationLimitEnabled = LimitEnabled.IsChecked == true,
+            RotationLimit = LimitFreeAngle.IsChecked == true ? NestingProfileRotation.FreeAngle
+                : LimitNone.IsChecked == true ? NestingProfileRotation.None
                 : LimitHalfTurn.IsChecked == true ? NestingProfileRotation.HalfTurn
                 : NestingProfileRotation.QuarterTurns,
+            PieceTypeRotations = PieceTypeCombos.Where(pc => pc.Combo.SelectedIndex > 0)
+                .ToDictionary(pc => pc.Type.Code, pc => RotationFromComboIndexForProfile(pc.Combo.SelectedIndex)),
             SearchBest = SearchBest.IsChecked == true,
             TimeLimit = TimeLimit.Text,
         };
@@ -279,13 +335,17 @@ namespace PXToolBoxDev.Nesting
                 : profile.Origin == NestOrigin.BottomRight ? OriginBottomRight
                 : OriginTopLeft).IsChecked = true;
             (profile.Method == NestingProfileMethod.Contour ? ContourMethod : BoxMethod).IsChecked = true;
-            ContourCell.Text = profile.ContourCell;
-            (profile.Rotation == NestingProfileRotation.QuarterTurns ? QuarterTurns
+            (profile.Rotation == NestingProfileRotation.FreeAngle ? FreeRotation
+                : profile.Rotation == NestingProfileRotation.QuarterTurns ? QuarterTurns
                 : profile.Rotation == NestingProfileRotation.HalfTurn ? HalfTurn
                 : NoRotation).IsChecked = true;
-            (profile.RotationLimit == NestingProfileRotation.None ? LimitNone
+            (profile.RotationLimit == NestingProfileRotation.FreeAngle ? LimitFreeAngle
+                : profile.RotationLimit == NestingProfileRotation.None ? LimitNone
                 : profile.RotationLimit == NestingProfileRotation.HalfTurn ? LimitHalfTurn
                 : LimitQuarterTurns).IsChecked = true;
+            LimitEnabled.IsChecked = profile.RotationLimitEnabled;
+            foreach (var (type, combo) in PieceTypeCombos)
+                combo.SelectedIndex = profile.PieceTypeRotations.TryGetValue(type.Code, out var rotation) ? ComboIndexFromProfileRotation(rotation) : 0;
             SearchBest.IsChecked = profile.SearchBest;
             TimeLimit.Text = profile.TimeLimit;
         }
@@ -371,6 +431,14 @@ namespace PXToolBoxDev.Nesting
 
         private bool ByLayer => RollMode.IsChecked == true && SplitByLayer.IsChecked == true;
 
+        /// <summary>Nome do perfil carregado/digitado em "Nome do perfil" — pedido do usuário,
+        /// 2026-11-27: é o "tecido" usado pra prefixar o nome do bloco ("Várias áreas"/"Rolo em
+        /// folhas" com "Agrupar por bloco", quando NÃO separado por camada — essa separação já tem
+        /// o nome da camada) e, no modo página/rolo simples, pra "Tentar peças tampa-buraco" (em vez
+        /// da camada da seleção). Null = campo em branco: sem tecido, igual ao comportamento antes
+        /// disto existir.</summary>
+        private string? CurrentTecidoName => string.IsNullOrWhiteSpace(ProfileName.Text) ? null : ProfileName.Text.Trim();
+
         /// <summary>Camada de cada item (já com as quantidades: <paramref name="sources"/> diz de qual peça vem).
         /// Sem as camadas lidas (janela aberta sem o painel), um grupo só.</summary>
         private Func<int, string> LayerOf(IReadOnlyList<int> sources)
@@ -394,15 +462,81 @@ namespace PXToolBoxDev.Nesting
         private IReadOnlyList<NestArea> ChosenAreas() => NestAreas.Arrange(NestAreas.Parse(AreasText.Text), ChosenAreaOrder);
 
         private ContourNester.Rotations ChosenRotations =>
-            QuarterTurns.IsChecked == true ? ContourNester.Rotations.QuarterTurns
+            FreeRotation.IsChecked == true ? ContourNester.Rotations.FreeAngle
+            : QuarterTurns.IsChecked == true ? ContourNester.Rotations.QuarterTurns
             : HalfTurn.IsChecked == true ? ContourNester.Rotations.HalfTurn
             : ContourNester.Rotations.None;
 
-        /// <summary>O máximo que o tecido aceita (restrição: corta também o giro próprio das peças).</summary>
+        /// <summary>O máximo que o tecido aceita (restrição: corta também o giro próprio das peças). Toggle
+        /// desativado = sem limite, igual a "Não travar ângulo".</summary>
         private ContourNester.Rotations ChosenLimit =>
-            LimitNone.IsChecked == true ? ContourNester.Rotations.None
+            LimitEnabled.IsChecked != true ? ContourNester.Rotations.FreeAngle
+            : LimitFreeAngle.IsChecked == true ? ContourNester.Rotations.FreeAngle
+            : LimitNone.IsChecked == true ? ContourNester.Rotations.None
             : LimitHalfTurn.IsChecked == true ? ContourNester.Rotations.HalfTurn
             : ContourNester.Rotations.QuarterTurns;
+
+        // ---- Giro por tipo de peça (opcional, docs/ARCHITECTURE.md, 96) ----
+
+        /// <summary>Os 6 tipos conhecidos e o combo correspondente, na mesma ordem dos botões de
+        /// "Marcar tipo de peça" do painel.</summary>
+        private IReadOnlyList<(PieceTypeCode Type, ComboBox Combo)> PieceTypeCombos => new[]
+        {
+            (PieceTypeCode.Cam1, PieceTypeRotationCam1Combo), (PieceTypeCode.Cam2, PieceTypeRotationCam2Combo),
+            (PieceTypeCode.Reg1, PieceTypeRotationReg1Combo), (PieceTypeCode.Col1, PieceTypeRotationCol1Combo),
+            (PieceTypeCode.Cal1, PieceTypeRotationCal1Combo), (PieceTypeCode.Sho1, PieceTypeRotationSho1Combo),
+        };
+
+        /// <summary>Índice do combo (0 = "Usar o padrão do tecido") → giro, ou null pro padrão do tecido.</summary>
+        private static ContourNester.Rotations? RotationFromComboIndex(int index) => index switch
+        {
+            1 => ContourNester.Rotations.None,
+            2 => ContourNester.Rotations.HalfTurn,
+            3 => ContourNester.Rotations.QuarterTurns,
+            4 => ContourNester.Rotations.FreeAngle,
+            _ => null,
+        };
+
+        private static NestingProfileRotation RotationFromComboIndexForProfile(int index) => index switch
+        {
+            2 => NestingProfileRotation.HalfTurn,
+            3 => NestingProfileRotation.QuarterTurns,
+            4 => NestingProfileRotation.FreeAngle,
+            _ => NestingProfileRotation.None, // só chamado com index >= 1 (ver CaptureProfile)
+        };
+
+        private static int ComboIndexFromProfileRotation(NestingProfileRotation rotation) => rotation switch
+        {
+            NestingProfileRotation.HalfTurn => 2,
+            NestingProfileRotation.QuarterTurns => 3,
+            NestingProfileRotation.FreeAngle => 4,
+            _ => 1, // None
+        };
+
+        /// <summary>O perfil de giro por tipo, lido dos 6 combos como estão agora na janela (nunca precisa
+        /// "Salvar perfil" antes — igual a <see cref="ChosenRotations"/>/<see cref="ChosenLimit"/>).</summary>
+        private PieceTypeRotationProfile BuildPieceTypeProfile()
+        {
+            var profile = new PieceTypeRotationProfile();
+            foreach (var (type, combo) in PieceTypeCombos)
+            {
+                var rotation = RotationFromComboIndex(combo.SelectedIndex);
+                if (rotation != null) profile.Set(type, rotation.Value);
+            }
+
+            return profile;
+        }
+
+        /// <summary>Giro por tipo pra passar a <see cref="NestRotations.Resolve"/>: null quando a seleção não
+        /// trouxe o tipo de cada peça (<see cref="NestingSelection.PieceTypes"/>) — comportamento idêntico a
+        /// antes desta camada existir.</summary>
+        private Func<string, ContourNester.Rotations?>? ByPieceType()
+        {
+            var pieceTypes = _selection.PieceTypes;
+            if (pieceTypes == null) return null;
+            var profile = BuildPieceTypeProfile();
+            return name => pieceTypes.TryGetValue(name, out var type) ? profile.For(type) : null;
+        }
 
         /// <summary>Linha do relatório com as peças de giro próprio e as que o máximo do tecido limitou. Null sem
         /// nenhuma.</summary>
@@ -417,6 +551,12 @@ namespace PXToolBoxDev.Nesting
                 line += $". O tecido aceita no máximo “{NestRotations.Name(limit)}” — limitado: {string.Join(", ", limited)}";
             return line;
         }
+
+        /// <summary>Linha do relatório com quanto um contorno aplicado (Shape.Outline) somou à distância
+        /// pedida (docs/ARCHITECTURE.md, 101) — diagnóstico temporário pra conferir se a detecção está
+        /// certa num caso real; null sem contorno nenhum encontrado.</summary>
+        private static string? OutwardMarginLine(double marginMm) =>
+            marginMm > 0 ? $"Contorno aplicado: {marginMm.ToString("0.##", DisplayCulture)} mm somados à distância (de cada lado)." : null;
 
         private void Window_Loaded(object sender, RoutedEventArgs e) => _keyboardRouter.Install();
 
@@ -475,7 +615,11 @@ namespace PXToolBoxDev.Nesting
             _contourResult = null;
             _areasResult = null;
             _contourAreasResult = null;
-            CopyButton.IsEnabled = ApplyButton.IsEnabled = false;
+            _plainNestInputs = null;
+            _contourNestInputs = null;
+            _sheetsNestInputs = null;
+            _contourSheetsNestInputs = null;
+            CopyButton.IsEnabled = ApplyButton.IsEnabled = FillerPiecesButton.IsEnabled = AdvancedFillerPiecesButton.IsEnabled = false;
             ReportText.Clear();
             PreviewCanvas.Children.Clear();
             _redraw = null;
@@ -489,11 +633,12 @@ namespace PXToolBoxDev.Nesting
             AreasText.IsEnabled = AreasAsTyped.IsEnabled = AreasSmallestFirst.IsEnabled = AreasLargestFirst.IsEnabled = areas;
             DrawAreas.IsEnabled = GroupBlocks.IsEnabled = BlockGap.IsEnabled = areas || sheets || split;
             Legends.IsEnabled = GroupBlocks.IsEnabled && GroupBlocks.IsChecked == true;
-            ContourCell.IsEnabled = HalfTurn.IsEnabled = ByContour;
+            HalfTurn.IsEnabled = ByContour;
             // Folhas são áreas fechadas: qualquer canto. Rolo livre: só os de cima.
             OriginBottomLeft.IsEnabled = OriginBottomRight.IsEnabled = !roll || sheets;
             if (ByContour)
             {
+                FillerPiecesButton.Visibility = AdvancedFillerPiecesButton.Visibility = Visibility.Collapsed;
                 if (calculate) CalculateContour(roll);
                 else MessageText.Text = "Pelo contorno: clique em “Calcular encaixe” (pode levar alguns segundos).";
                 return;
@@ -503,17 +648,20 @@ namespace PXToolBoxDev.Nesting
             {
                 var quantities = Quantities();
                 var (expanded, sources) = NestQuantities.Expand(_selection.Items, quantities);
-                // Giro de cada peça: o próprio ou o padrão do tecido, nunca além do máximo do tecido.
-                var items = NestRotations.Resolve(expanded, ChosenRotations, ChosenLimit).Items;
+                // Giro de cada peça: o próprio, senão o do tipo, senão o padrão do tecido — nunca além do máximo.
+                var items = NestRotations.Resolve(expanded, ChosenRotations, ChosenLimit, ByPieceType()).Items;
                 var search = SearchBest.IsChecked == true;
                 var orders = search ? NestOrders.All : new[] { NestOrder.LongestSide };
                 var limit = TimeLimitValue();
                 var margin = Length(AreaMargin);
-                var spacing = Length(Spacing);
+                // +2×OutwardMarginMm: conta a partir do contorno aplicado (ex.: linha de corte a laser),
+                // que fica pra fora do caminho da peça — senão peças vizinhas colam (docs/ARCHITECTURE.md, 101).
+                var spacing = Length(Spacing) + 2 * _selection.OutwardMarginMm;
                 var turns = QuarterTurns.IsChecked == true;
                 var origin = ChosenOrigin;
                 if (areas || sheets || split)
                 {
+                    FillerPiecesButton.Visibility = AdvancedFillerPiecesButton.Visibility = Visibility.Collapsed;
                     var gap = Gap(BlockGap);
                     NestSearchResult<AreaNestResult<NestResult, NestItem>> found;
                     if (split)
@@ -542,17 +690,29 @@ namespace PXToolBoxDev.Nesting
                     }
 
                     var areaResult = found.Result;
+                    var tecido = CurrentTecidoName;
+                    if (!split && tecido != null) areaResult = NestAreas.Rename(areaResult, name => $"{tecido} — {name}");
                     _blockGap = gap;
                     _sources = sources;
                     _areasResult = areaResult;
+                    if (sheets && !split)
+                    {
+                        // Rolo em folhas do MESMO tecido (sem separar por camada) — pedido do
+                        // usuário, 2026-11-30: "Tentar peças tampa-buraco" também preenchendo
+                        // sobras de cada folha, não só do modo simples (1 área só).
+                        _sheetsNestInputs = (margin, spacing, turns, found.Order, origin);
+                        FillerPiecesButton.Visibility = AdvancedFillerPiecesButton.Visibility = Visibility.Visible;
+                        FillerPiecesButton.IsEnabled = AdvancedFillerPiecesButton.IsEnabled = _host != null;
+                    }
                     _redraw = () =>
                     {
                         var laid = Laid(areaResult);
                         var frames = AreaFrames(laid.Areas, laid.Lefts, laid.Tops, laid.TotalWidth, laid.TotalHeight);
+                        _lastScale = frames;
                         foreach (var fill in laid.Fills) DrawBoxes(fill.Result, fill.Left, frames, fill.Top);
                     };
                     _redraw();
-                    ReportText.Text = WithSearch(WithLine(AreasReport(areaResult, sheets || split ? NestAreaOrder.AsTyped : ChosenAreaOrder, origin, sheets, split), RotationLine()), search ? found : null);
+                    ReportText.Text = WithSearch(WithLine(WithLine(AreasReport(areaResult, sheets || split ? NestAreaOrder.AsTyped : ChosenAreaOrder, origin, sheets, split), RotationLine()), OutwardMarginLine(_selection.OutwardMarginMm)), search ? found : null);
                     var placedCount = areaResult.Fills.Sum(f => f.Result.Placements.Count);
                     ShowOutcome(placedCount, areaResult.Unplaced.Count, "Prévia pronta.");
                     return;
@@ -565,16 +725,20 @@ namespace PXToolBoxDev.Nesting
                 var result = best.Result;
                 _sources = sources;
                 _result = result;
+                _plainNestInputs = (items, width, height, margin, spacing, turns, best.Order, origin);
+                FillerPiecesButton.Visibility = AdvancedFillerPiecesButton.Visibility = Visibility.Visible;
+                FillerPiecesButton.IsEnabled = AdvancedFillerPiecesButton.IsEnabled = _host != null;
                 _redraw = () =>
                 {
                     var scale = SingleFrame(result.AreaWidth, result.AreaHeight ?? RollFrameLength(result.UsedLength, result.AreaWidth));
+                    _lastScale = scale;
                     DrawBoxes(result, 0, scale);
                     DrawOriginals(scale);
                 };
                 _redraw();
                 var comparison = Comparison(quantities, result.Unplaced.Count,
                     result.Placements.Select(p => (p.Item.Index, p.X, p.Y, p.Width, p.Height)));
-                ReportText.Text = WithSearch(WithLine(WithLine(Report(result, roll, origin), RotationLine()), comparison), search ? best : null);
+                ReportText.Text = WithSearch(WithLine(WithLine(WithLine(Report(result, roll, origin), RotationLine()), comparison), OutwardMarginLine(_selection.OutwardMarginMm)), search ? best : null);
                 ShowOutcome(result.Placements.Count, result.Unplaced.Count, "Prévia pronta.");
             }
             catch (ArgumentException ex)
@@ -638,7 +802,7 @@ namespace PXToolBoxDev.Nesting
                 double? height = roll ? (double?)null : _selection.PageHeight;
                 var margin = Length(AreaMargin);
                 var spacing = Length(Spacing);
-                var cell = Length(ContourCell) / 10; // o campo já é em mm
+                var cell = ContourCellMm;
                 var limit = TimeLimitValue();
                 var areaList = ByAreas ? ChosenAreas() : null;
                 double? sheetHeight = roll && BySheets ? SheetHeight() : (double?)null;
@@ -650,6 +814,7 @@ namespace PXToolBoxDev.Nesting
                 var rotations = ChosenRotations;
                 var fabricLimit = ChosenLimit;
                 var origin = ChosenOrigin;
+                var tecido = CurrentTecidoName;
                 var quantities = Quantities();
                 if (_selection.Contours == null)
                 {
@@ -668,8 +833,10 @@ namespace PXToolBoxDev.Nesting
                 }
 
                 var reading = _selection.Contours;
+                // Mesmo ajuste do encaixe pela caixa (ver comentário lá): conta a partir do contorno aplicado.
+                spacing += 2 * reading.OutwardMarginMm;
                 var (expanded, sources) = NestQuantities.Expand(reading.Pieces, quantities);
-                var pieces = NestRotations.Resolve(expanded, rotations, fabricLimit).Pieces;
+                var pieces = NestRotations.Resolve(expanded, rotations, fabricLimit, ByPieceType()).Pieces;
                 var layerOf = LayerOf(sources);
                 var generation = _generation;
                 var calculation = new CancellationTokenSource();
@@ -710,7 +877,10 @@ namespace PXToolBoxDev.Nesting
                                         ? Rolls(pieces, order, cancel)
                                         : NestAreas.Nest(pieces, areaList!, margin, spacing, rotations, cell, order, cancel, origin, gap),
                                 NestScore.Of, limit, calculation.Token, Progress);
-                            var problems = found.Result.Fills
+                            var areaResult = !split && tecido != null
+                                ? NestAreas.Rename(found.Result, name => $"{tecido} — {name}")
+                                : found.Result;
+                            var problems = areaResult.Fills
                                 .SelectMany(f => ContourNester.Verify(f.Result, margin, spacing).Select(problem => $"{f.Area.Name}: {problem}"))
                                 .ToList();
                             Post(() =>
@@ -719,16 +889,23 @@ namespace PXToolBoxDev.Nesting
                                 _contourMargin = margin;
                                 _contourSpacing = spacing;
                                 _blockGap = gap;
-                                _contourAreasResult = found.Result;
+                                _contourAreasResult = areaResult;
+                                if (sheetHeight != null && !split)
+                                {
+                                    _contourSheetsNestInputs = (margin, spacing, rotations, cell, found.Order, origin);
+                                    FillerPiecesButton.Visibility = AdvancedFillerPiecesButton.Visibility = Visibility.Visible;
+                                    FillerPiecesButton.IsEnabled = AdvancedFillerPiecesButton.IsEnabled = _host != null;
+                                }
                                 _redraw = () =>
                                 {
-                                    var laid = Laid(found.Result);
+                                    var laid = Laid(areaResult);
                                     var frames = AreaFrames(laid.Areas, laid.Lefts, laid.Tops, laid.TotalWidth, laid.TotalHeight);
+                                    _lastScale = frames;
                                     foreach (var fill in laid.Fills) DrawContours(fill.Result, fill.Left, frames, fill.Top);
                                 };
                                 _redraw();
-                                ReportText.Text = WithSearch(WithLine(ContourAreasReport(found.Result, areaOrder, origin, reading, found.Seconds, sheetHeight != null, split), RotationLine()), search ? found : null);
-                                ShowOutcome(found.Result.Fills.Sum(f => f.Result.Placements.Count), found.Result.Unplaced.Count,
+                                ReportText.Text = WithSearch(WithLine(WithLine(ContourAreasReport(areaResult, areaOrder, origin, reading, found.Seconds, sheetHeight != null, split), RotationLine()), OutwardMarginLine(reading.OutwardMarginMm)), search ? found : null);
+                                ShowOutcome(areaResult.Fills.Sum(f => f.Result.Placements.Count), areaResult.Unplaced.Count,
                                     "Prévia pronta (conferida: sem sobreposição e com a distância pedida).", problems);
                             });
                         }
@@ -745,16 +922,20 @@ namespace PXToolBoxDev.Nesting
                                 _contourMargin = margin;
                                 _contourSpacing = spacing;
                                 _contourResult = result;
+                                _contourNestInputs = (pieces, width, height, margin, spacing, rotations, cell, found.Order, origin);
+                                FillerPiecesButton.Visibility = AdvancedFillerPiecesButton.Visibility = Visibility.Visible;
+                                FillerPiecesButton.IsEnabled = AdvancedFillerPiecesButton.IsEnabled = _host != null;
                                 _redraw = () =>
                                 {
                                     var scale = SingleFrame(result.AreaWidth, result.AreaHeight ?? RollFrameLength(result.UsedLength, result.AreaWidth));
+                                    _lastScale = scale;
                                     DrawContours(result, 0, scale);
                                     DrawOriginals(scale);
                                 };
                                 _redraw();
                                 var comparison = Comparison(quantities, result.Unplaced.Count,
                                     result.Placements.Select(p => (p.Piece.Index, p.X, p.Y, p.Width, p.Height)));
-                                ReportText.Text = WithSearch(WithLine(WithLine(ContourReport(result, roll, origin, reading, found.Seconds), RotationLine()), comparison), search ? found : null);
+                                ReportText.Text = WithSearch(WithLine(WithLine(WithLine(ContourReport(result, roll, origin, reading, found.Seconds), RotationLine()), comparison), OutwardMarginLine(reading.OutwardMarginMm)), search ? found : null);
                                 ShowOutcome(result.Placements.Count, result.Unplaced.Count,
                                     "Prévia pronta (conferida: sem sobreposição e com a distância pedida).", problems);
                             });
@@ -1083,6 +1264,117 @@ namespace PXToolBoxDev.Nesting
                 };
                 Canvas.SetLeft(piece, Scale(left + p.X));
                 Canvas.SetTop(piece, Scale(top + p.Y));
+                PreviewCanvas.Children.Add(piece);
+            }
+        }
+
+        /// <summary>Verde usado nas candidatas marcadas (vão entrar) — cinza/vermelho desbotado nas
+        /// desmarcadas (<see cref="ExcludedFillerColor"/>), pra distinguir incluir de excluir sem
+        /// fazer a peça desaparecer da tela (pedido do usuário, 2026-12-01).</summary>
+        private static readonly Color FillerColor = Color.FromRgb(90, 210, 130);
+        private static readonly Color ExcludedFillerColor = Color.FromRgb(140, 90, 90);
+
+        /// <summary>Peças tampa-buraco (candidatas aceitas ou ainda em proposta) por cima da prévia —
+        /// pedido do usuário, 2026-12-01: ver onde cada uma ficaria antes de confirmar/aplicar no
+        /// Corel. Verde, tracejado, com o nome da candidata no tooltip — nunca confundida com as
+        /// peças reais (azul/laranja de <see cref="DrawBoxes"/>). Só os placements com índice ≥
+        /// <paramref name="realCount"/> (as reais já saem desenhadas por <see cref="DrawBoxes"/>).
+        /// <paramref name="excludedSlots"/>: slots (índice dentro do encaixe, já relativo às
+        /// candidatas) que a confirmação tem DESMARCADOS agora — desenhadas em vermelho/cinza
+        /// desbotado em vez de verde, pra atualizar em tempo real ao marcar/desmarcar (nunca some da
+        /// tela, só muda de cor — o usuário pediu pra "saber qual está incluindo ou excluindo").</summary>
+        private void DrawFillerBoxes(NestResult withFillers, int realCount, double left, Func<double, double> scale, double top = 0, ISet<int>? excludedSlots = null)
+        {
+            double Scale(double mm) => scale(mm);
+            foreach (var p in withFillers.Placements.Where(p => p.Item.Index >= realCount))
+            {
+                var slot = p.Item.Index - realCount;
+                var excluded = excludedSlots?.Contains(slot) == true;
+                var color = excluded ? ExcludedFillerColor : FillerColor;
+                var piece = new Rectangle
+                {
+                    Width = Scale(p.Width),
+                    Height = Scale(p.Height),
+                    Stroke = new SolidColorBrush(color),
+                    // Mais grosso/opaco que antes (pedido do usuário, 2026-12-02: "difícil de
+                    // enxergar" na prévia reduzida) — nunca confundir com fino demais a ponto de
+                    // sumir num encaixe grande e bem reduzido pelo Viewbox.
+                    StrokeThickness = 2,
+                    StrokeDashArray = new DoubleCollection { 4, 2 },
+                    Opacity = excluded ? 0.6 : 1,
+                    Fill = new SolidColorBrush(Color.FromArgb(excluded ? (byte)55 : (byte)100, color.R, color.G, color.B)),
+                    ToolTip = $"{p.Item.Name} (tampa-buraco{(excluded ? ", excluída" : "")}): {Cm(p.Width)} × {Cm(p.Height)} cm{(p.Rotated ? " (girada)" : "")}",
+                };
+                Canvas.SetLeft(piece, Scale(left + p.X));
+                Canvas.SetTop(piece, Scale(top + p.Y));
+                PreviewCanvas.Children.Add(piece);
+            }
+        }
+
+        /// <summary>Igual <see cref="DrawFillerBoxes"/>, mas pelo contorno real (<see
+        /// cref="DrawContours"/>) — mesmo visual (verde tracejado / vermelho desbotado quando
+        /// desmarcada), só os placements de índice ≥ <paramref name="realCount"/>.</summary>
+        private void DrawFillerContours(ContourNestResult withFillers, int realCount, double left, Func<double, double> scale, double top = 0, ISet<int>? excludedSlots = null)
+        {
+            Point At(NestPoint q) => new Point(scale(left + q.X), scale(top + q.Y));
+            foreach (var p in withFillers.Placements.Where(p => p.Piece.Index >= realCount))
+            {
+                var slot = p.Piece.Index - realCount;
+                var excluded = excludedSlots?.Contains(slot) == true;
+                var color = excluded ? ExcludedFillerColor : FillerColor;
+                foreach (var shape in p.Shapes)
+                {
+                    var geometry = new PathGeometry { FillRule = FillRule.EvenOdd };
+                    foreach (var ring in shape)
+                    {
+                        var figure = new PathFigure { StartPoint = At(ring[0]), IsClosed = true };
+                        figure.Segments.Add(new PolyLineSegment(ring.Skip(1).Select(At), true));
+                        geometry.Figures.Add(figure);
+                    }
+
+                    PreviewCanvas.Children.Add(new Path
+                    {
+                        Data = geometry,
+                        Stroke = new SolidColorBrush(color),
+                        // Mesmo ajuste de DrawFillerBoxes (2026-12-02: legibilidade na prévia reduzida).
+                        StrokeThickness = 2,
+                        StrokeDashArray = new DoubleCollection { 4, 2 },
+                        Opacity = excluded ? 0.6 : 1,
+                        Fill = new SolidColorBrush(Color.FromArgb(excluded ? (byte)55 : (byte)100, color.R, color.G, color.B)),
+                        ToolTip = $"{p.Piece.Name} (tampa-buraco{(excluded ? ", excluída" : "")}){(p.Rotation != 0 ? $" (girada {p.Rotation}°)" : "")}",
+                    });
+                }
+            }
+        }
+
+        /// <summary>Limpa a prévia e redesenha só o estado real atual (peças reais, sem nenhuma
+        /// proposta de tampa-buraco) — chamado quando a confirmação é cancelada/recusada, pra nunca
+        /// deixar na tela uma peça tampa-buraco que não foi aceita.</summary>
+        private void RedrawWithoutFillerPreview()
+        {
+            PreviewCanvas.Children.Clear();
+            _redraw?.Invoke();
+        }
+
+        /// <summary>Peças tampa-buraco DE VERDADE aceitas na confirmação (coordenadas já absolutas —
+        /// mesmas de <see cref="FillerPiecePlacement"/>, incluindo o deslocamento da folha quando
+        /// houver) — desenhadas por cima da prévia depois de aplicar, pra ela mostrar exatamente o
+        /// que foi pro Corel (nunca as candidatas rejeitadas).</summary>
+        private void DrawAcceptedFillers(IReadOnlyList<FillerPiecePlacement> placements, IReadOnlyList<FillerPieceCandidate> candidates, Func<double, double> scale)
+        {
+            foreach (var p in placements)
+            {
+                var piece = new Rectangle
+                {
+                    Width = scale(p.WidthMm),
+                    Height = scale(p.HeightMm),
+                    Stroke = new SolidColorBrush(FillerColor),
+                    StrokeThickness = 2,
+                    Fill = new SolidColorBrush(Color.FromArgb(100, FillerColor.R, FillerColor.G, FillerColor.B)),
+                    ToolTip = $"{candidates[p.CandidateIndex].Name} (tampa-buraco){(p.RotationDegrees != 0 ? $" (girada {p.RotationDegrees}°)" : "")}",
+                };
+                Canvas.SetLeft(piece, scale(p.XMm));
+                Canvas.SetTop(piece, scale(p.YMm));
                 PreviewCanvas.Children.Add(piece);
             }
         }

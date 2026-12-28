@@ -131,11 +131,11 @@ namespace PXToolBox.Tests
             Assert.Contains("2 bloco(s) agrupado(s)", result.Message);
             Assert.Equal((20.0, 180.0), (shapes[0].CenterX, shapes[0].CenterY));   // folha 1: x 0..100, y 200..150
             Assert.Equal((140.0, 180.0), (shapes[2].CenterX, shapes[2].CenterY));  // folha 2: x 120..220, lado a lado
-            var groups = layer.ShapesList.OfType<FakeShape>().Where(s => s.Name.StartsWith("Bloco: ")).OrderBy(s => s.Name).ToList();
-            Assert.Equal(new[] { "Bloco: Folha 1", "Bloco: Folha 2" }, groups.Select(g => g.Name));
+            var groups = layer.ShapesList.OfType<FakeShape>().Where(s => s.Name.StartsWith("bloco_")).OrderBy(s => s.Name).ToList();
+            Assert.Equal(new[] { "bloco_Folha 1", "bloco_Folha 2" }, groups.Select(g => g.Name));
             Assert.Equal(new[] { "Área: Folha 1 (10 × 5 cm)", "P1", "P2" }, groups[0].ShapesList.Select(s => s.Name));
             Assert.Equal(new[] { "Área: Folha 2 (10 × 5 cm)", "P3" }, groups[1].ShapesList.Select(s => s.Name));
-            Assert.All(layer.ShapesList.OfType<FakeShape>(), s => Assert.StartsWith("Bloco: ", s.Name));
+            Assert.All(layer.ShapesList.OfType<FakeShape>(), s => Assert.StartsWith("bloco_", s.Name));
         }
 
         [Fact]
@@ -156,8 +156,8 @@ namespace PXToolBox.Tests
             var result = service.ApplyAreas(selection, page, 1, items, plan, resizePage: false, drawAreas: false, groupBlocks: true);
 
             Assert.True(result.IsSuccess, result.Message);
-            var groups = layer.ShapesList.OfType<FakeShape>().Where(s => s.Name.StartsWith("Bloco: ")).OrderBy(s => s.Name).ToList();
-            Assert.Equal(new[] { "Bloco: Folha 1", "Bloco: Folha 2" }, groups.Select(g => g.Name));
+            var groups = layer.ShapesList.OfType<FakeShape>().Where(s => s.Name.StartsWith("bloco_")).OrderBy(s => s.Name).ToList();
+            Assert.Equal(new[] { "bloco_Folha 1", "bloco_Folha 2" }, groups.Select(g => g.Name));
             Assert.Equal(new[] { "P3" }, groups[1].ShapesList.Select(s => s.Name));
         }
     }

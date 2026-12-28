@@ -23,6 +23,7 @@ namespace PXToolBoxDev.Nesting
         None,
         HalfTurn,
         QuarterTurns,
+        FreeAngle,
     }
 
     /// <summary>
@@ -61,13 +62,23 @@ namespace PXToolBoxDev.Nesting
         public string Spacing { get; set; } = "0,5";
         public NestOrigin Origin { get; set; } = NestOrigin.TopLeft;
         public NestingProfileMethod Method { get; set; } = NestingProfileMethod.Box;
-        public string ContourCell { get; set; } = "5";
         /// <summary>Giro padrão do tecido: o das peças sem giro próprio (marcado pelo painel).</summary>
         public NestingProfileRotation Rotation { get; set; } = NestingProfileRotation.None;
 
-        /// <summary>O máximo que o tecido aceita — restrição obrigatória, vale também para as peças com giro próprio
-        /// (<see cref="NestRotations"/>). Perfis de antes da dev.120: sem limite.</summary>
+        /// <summary>Liga/desliga a restrição abaixo. Desativado = sem limite (igual a "Não travar ângulo").
+        /// Perfis salvos antes desta chave existir (dev.131): ausência vale <c>true</c> — preserva o
+        /// comportamento de então, quando a restrição era sempre aplicada.</summary>
+        public bool RotationLimitEnabled { get; set; } = true;
+
+        /// <summary>Com <see cref="RotationLimitEnabled"/>: o máximo que o tecido aceita — vale também para as
+        /// peças com giro próprio (<see cref="NestRotations"/>).</summary>
         public NestingProfileRotation RotationLimit { get; set; } = NestingProfileRotation.QuarterTurns;
+
+        /// <summary>Giro padrão opcional por TIPO de peça (<see cref="PXToolBox.Core.Naming.PieceTypeCode.Code"/> →
+        /// giro), entre a marcação própria da peça e o padrão do tecido (docs/ARCHITECTURE.md, 95/96). Tipo sem
+        /// entrada aqui = cai pro padrão do tecido, como antes desta camada existir. Perfis de antes da dev.127:
+        /// dicionário vazio (nenhuma mudança de comportamento).</summary>
+        public Dictionary<string, NestingProfileRotation> PieceTypeRotations { get; set; } = new();
         public bool SearchBest { get; set; }
         public string TimeLimit { get; set; } = "30";
 

@@ -121,7 +121,7 @@ namespace PXToolBox.Tests
 
             Assert.Equal("G", badges["grid"]);
             Assert.Equal("Mo", badges["assembly"]);
-            Assert.Equal("Co", badges["codes"]);
+            Assert.Equal("Cd", badges["codes"]);
             Assert.Equal("Ca", badges["layers"]);
             Assert.Equal("O", badges["tools.objects"]);
             Assert.Equal("T", badges["tools.piece-type"]);
@@ -129,6 +129,7 @@ namespace PXToolBox.Tests
             Assert.Equal("PS", badges["output"]);
             Assert.Equal("Pr", badges["production"]);
             Assert.Equal("L", badges["lists"]);
+            Assert.Equal("Cn", badges["settings"]);
             Assert.Equal("D", badges["diagnostics"]);
         }
 

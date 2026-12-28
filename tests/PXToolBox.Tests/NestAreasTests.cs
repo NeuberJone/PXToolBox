@@ -227,5 +227,20 @@ namespace PXToolBox.Tests
             Assert.Single(_layer.ShapesList);
             Assert.Equal((7.0, 7.0), (piece.CenterX, piece.CenterY));
         }
+
+        [Fact]
+        public void Rename_ChangesOnlyAreaNames_KeepingPositionsAndFills()
+        {
+            var items = new[] { new NestItem(0, "Frente", 40, 40) };
+            var plan = NestAreas.Nest(items, new[] { new NestArea("Folha 1", 50, 50), new NestArea("Folha 2", 50, 50) }, 0, 0, false);
+
+            var renamed = NestAreas.Rename(plan, name => $"Tactel — {name}");
+
+            Assert.Equal(new[] { "Tactel — Folha 1", "Tactel — Folha 2" }, renamed.Areas.Select(a => a.Name));
+            Assert.Equal(plan.Lefts, renamed.Lefts);
+            Assert.Equal(plan.Tops, renamed.Tops);
+            Assert.Equal("Tactel — Folha 1", renamed.Fills.Single().Area.Name);
+            Assert.Equal(plan.Fills.Single().Left, renamed.Fills.Single().Left);
+        }
     }
 }

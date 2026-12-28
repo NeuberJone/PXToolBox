@@ -8,8 +8,9 @@ namespace PXToolBoxDev.Corel
     /// no ControlUI (docs/architecture-audit.md, A3; ARCHITECTURE.md, 90). Só repassa para
     /// Application.ConvertUnits — mesma chamada, mesmos argumentos de antes.
     ///
-    /// Não confundir com <see cref="CorelDocumentAdapter.ConvertFromInches"/>, que converte para
-    /// Rulers.HUnits (a unidade que a régua mostra) — é o que o Tamanho Padrão precisa.</summary>
+    /// Não confundir com <see cref="CorelDocumentAdapter.ConvertFromDocumentUnit"/>, que converte
+    /// DESTA MESMA unidade de origem para Rulers.HUnits (a unidade que a régua mostra) — é o que
+    /// o Tamanho Padrão/Exportar imagem precisam.</summary>
     internal static class CorelUnits
     {
         /// <summary>Quanto vale 1 mm na unidade de trabalho de <paramref name="document"/>.</summary>

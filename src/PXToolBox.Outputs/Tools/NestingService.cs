@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using PXToolBox.Core.Naming;
 using PXToolBox.Core.Nesting;
 using PXToolBox.Core.Result;
 using PXToolBox.Outputs.Abstractions;
@@ -37,6 +38,46 @@ namespace PXToolBox.Outputs.Tools
         /// <summary>Nome da camada de cada peça da seleção ("" sem camada), para separar por material. Só leitura.</summary>
         public IReadOnlyList<string> ReadLayers(ICorelSelection selection) =>
             selection.Shapes.Select(shape => shape.Layer?.Name ?? "").ToList();
+
+        /// <summary>Tipo de peça marcado em cada objeto da seleção (<see cref="PieceTypeMarkingService"/>), por
+        /// NOME — a mesma chave usada em <see cref="ReadItems"/> e em <see cref="NestRotations.Resolve"/>.
+        /// Nunca lê o nome do objeto: só a propriedade (docs/ARCHITECTURE.md, 95/96). Nome repetido na seleção:
+        /// fica o tipo do último objeto lido com esse nome (mesma ambiguidade inerente de usar o nome como
+        /// chave que já existe em "Limited"/"Giro próprio").</summary>
+        public IReadOnlyDictionary<string, PieceTypeCode?> ReadPieceTypes(ICorelSelection selection)
+        {
+            var result = new Dictionary<string, PieceTypeCode?>();
+            for (var index = 0; index < selection.Shapes.Count; index++)
+            {
+                var shape = selection.Shapes[index];
+                var name = string.IsNullOrWhiteSpace(shape.Name) ? $"Peça {index + 1}" : shape.Name;
+                result[name] = PieceTypeMarkingService.Read(shape);
+            }
+
+            return result;
+        }
+
+        /// <summary>Quanto o maior contorno aplicado (Shape.Outline) em qualquer objeto da seleção — dentro
+        /// dos grupos dela E de dentro de PowerClips (ex.: o laser do Cadastro de moldes fica como conteúdo
+        /// recortado dentro do PowerClip da peça) — se estende pra FORA do caminho da peça, em mm; 0 sem
+        /// contorno nenhum. A distância real entre peças tem que valer a partir desse contorno (ex.: a linha
+        /// de corte a laser), não só do caminho interno, senão peças vizinhas colam (docs/ARCHITECTURE.md,
+        /// 101). Diferente de <see cref="Collect"/> (que não pode entrar em PowerClip: a FORMA recortada não
+        /// é a peça inteira) — aqui só a espessura do contorno importa, não a forma, então entrar é seguro.</summary>
+        public double ReadOutwardMarginMm(ICorelSelection selection) =>
+            selection.Shapes.Select(OutwardMargin).DefaultIfEmpty(0).Max();
+
+        private static double OutwardMargin(ICorelShape shape)
+        {
+            var margin = shape.ReadOutlineOutwardMillimeters();
+            if (shape.Kind == ShapeKind.Group)
+                foreach (var child in shape.Shapes)
+                    margin = Math.Max(margin, OutwardMargin(child));
+            if (shape.HasPowerClipContents)
+                foreach (var child in shape.PowerClipShapes)
+                    margin = Math.Max(margin, OutwardMargin(child));
+            return margin;
+        }
 
         /// <summary>Onde cada peça da seleção está agora: canto superior esquerdo da caixa, em mm a partir do
         /// canto superior esquerdo da página (Y para baixo, como o encaixe). Só leitura.</summary>
@@ -87,6 +128,11 @@ namespace PXToolBox.Outputs.Tools
                 shape.PositionX += left + (placement.X + placement.Width / 2) * millimeter - shape.CenterX;
                 shape.PositionY += top - (placement.Y + placement.Height / 2) * millimeter - shape.CenterY;
             }
+
+            // Deixa a seleção do Corel exatamente nas peças de nível superior que foram movidas —
+            // nunca no que sobrou selecionado por baixo (ex.: filhos de um grupo, se algo os tiver
+            // tocado ao longo do caminho). Mesma garantia nos outros três Apply* abaixo.
+            page.Select(placed.Values);
 
             var message = $"{result.Placements.Count} peça(s) encaixada(s)";
             if (copies > 0) message += $" ({copies} cópia(s) criada(s))";
@@ -145,7 +191,7 @@ namespace PXToolBox.Outputs.Tools
                     -shape.CenterY / millimeter - (piece.MinY + piece.Height / 2)));
             }
 
-            return new ContourReading(items, pieces, offsets, fallbacks);
+            return new ContourReading(items, pieces, offsets, fallbacks, ReadOutwardMarginMm(selection));
         }
 
         /// <summary>False = esta parte não tem contorno legível (a peça inteira vai pela caixa).
@@ -282,6 +328,8 @@ namespace PXToolBox.Outputs.Tools
                 shape.PositionY += top - (placement.CenterY + offset.Y) * millimeter - shape.CenterY;
             }
 
+            page.Select(placed.Values);
+
             var message = $"{result.Placements.Count} peça(s) encaixada(s) pelo contorno";
             if (copies > 0) message += $" ({copies} cópia(s) criada(s))";
             if (rotated > 0) message += $", {rotated} girada(s)";
@@ -301,7 +349,8 @@ namespace PXToolBox.Outputs.Tools
         /// <paramref name="resizePage"/>: página = todas as áreas). <paramref name="drawAreas"/>: um
         /// retângulo com o contorno padrão do documento por área, na camada da seleção, para ver os limites.
         /// <paramref name="groupBlocks"/>: as peças de cada área (e o retângulo dela, se desenhado) viram um grupo
-        /// "Bloco: …"; com <paramref name="legends"/>, o grupo ganha um texto acima do bloco (<see cref="LegendText"/>).
+        /// "bloco_…" (<see cref="BlockName"/>); com <paramref name="legends"/>, o grupo ganha um texto acima do
+        /// bloco (<see cref="LegendText"/>).
         /// </summary>
         public OperationResult ApplyAreas(ICorelSelection selection, ICorelPage page, double millimeter,
             IReadOnlyList<NestItem> plannedItems, AreaNestResult<NestResult, NestItem> result, bool resizePage, bool drawAreas,
@@ -336,17 +385,18 @@ namespace PXToolBox.Outputs.Tools
                 }
             }
 
-            var blocks = groupBlocks
+            var blockGroups = groupBlocks
                 ? GroupBlocks(page, result.Areas, outlines, result.Fills.Select(f => (f.Area, f.Result.Placements.Select(p => placed[p.Item.Index]))),
                     legends ? Legends(millimeter, left, top, result.Areas, result.Lefts, result.Tops) : null)
-                : 0;
+                : null;
+            page.Select(blockGroups ?? (IEnumerable<ICorelShape>)placed.Values);
 
             var message = $"{result.Fills.Sum(f => f.Result.Placements.Count)} peça(s) encaixada(s) em {result.Fills.Count} de {result.Areas.Count} área(s)";
             if (copies > 0) message += $" ({copies} cópia(s) criada(s))";
             if (rotated > 0) message += $", {rotated} girada(s) 90°";
             message += "; " + string.Join("; ", result.Fills.Select(f =>
                 $"{f.Area.Name}: {f.Result.Placements.Count} peça(s), aproveitamento {AreaUtilization(f.Area, f.Result.Placements.Sum(p => p.Width * p.Height)).ToString("P1", PtBr)}"));
-            return OperationResult.Success(message + AreasTail(result.Unplaced.Select(i => i.Name), resizePage, drawAreas, null, blocks, legends));
+            return OperationResult.Success(message + AreasTail(result.Unplaced.Select(i => i.Name), resizePage, drawAreas, null, blockGroups?.Count ?? 0, legends));
         }
 
         /// <summary>Várias áreas pelo contorno: as mesmas regras de <see cref="ApplyAreas"/> e de
@@ -392,17 +442,18 @@ namespace PXToolBox.Outputs.Tools
                 }
             }
 
-            var blocks = groupBlocks
+            var blockGroups = groupBlocks
                 ? GroupBlocks(page, result.Areas, outlines, result.Fills.Select(f => (f.Area, f.Result.Placements.Select(p => placed[p.Piece.Index]))),
                     legends ? Legends(millimeter, left, top, result.Areas, result.Lefts, result.Tops) : null)
-                : 0;
+                : null;
+            page.Select(blockGroups ?? (IEnumerable<ICorelShape>)placed.Values);
 
             var message = $"{result.Fills.Sum(f => f.Result.Placements.Count)} peça(s) encaixada(s) pelo contorno em {result.Fills.Count} de {result.Areas.Count} área(s)";
             if (copies > 0) message += $" ({copies} cópia(s) criada(s))";
             if (rotated > 0) message += $", {rotated} girada(s)";
             message += "; " + string.Join("; ", result.Fills.Select(f =>
                 $"{f.Area.Name}: {f.Result.Placements.Count} peça(s), aproveitamento ~{AreaUtilization(f.Area, f.Result.OccupiedArea).ToString("P0", PtBr)}"));
-            return OperationResult.Success(message + AreasTail(result.Unplaced.Select(p => p.Name), resizePage, drawAreas, reading.BoxFallbacks, blocks, legends));
+            return OperationResult.Success(message + AreasTail(result.Unplaced.Select(p => p.Name), resizePage, drawAreas, reading.BoxFallbacks, blockGroups?.Count ?? 0, legends));
         }
 
         /// <summary>Nome do retângulo desenhado para cada área ("Área: Retalho azul (100 × 150 cm)").</summary>
@@ -456,16 +507,18 @@ namespace PXToolBox.Outputs.Tools
             return layers;
         }
 
-        /// <summary>Nome do grupo de cada área ("Bloco: Folha 1").</summary>
-        public static string BlockName(NestArea area) => $"Bloco: {area.Name}";
+        /// <summary>Nome do grupo de cada área ("bloco_Folha 1"; separado por camada, "bloco_Tactel — Folha 1" —
+        /// pedido do usuário, 2026-11-26: antes "Bloco: <área>").</summary>
+        public static string BlockName(NestArea area) => $"bloco_{area.Name}";
 
         /// <summary>Um grupo por área preenchida: o retângulo dela (se desenhado), as peças e a legenda (se pedida).
         /// Uma peça sozinha, sem retângulo nem legenda, também vira grupo (<see cref="ICorelShape.GroupAlone"/>) —
-        /// todo bloco é um grupo. Devolve quantos.</summary>
-        private static int GroupBlocks(ICorelPage page, IReadOnlyList<NestArea> areas, IReadOnlyList<ICorelShape> outlines,
+        /// todo bloco é um grupo. Devolve os grupos criados (<see cref="ICorelPage.Select"/> os usa pra deixar a
+        /// seleção final nos blocos, nunca nas peças ou nos filhos de dentro deles).</summary>
+        private static List<ICorelShape> GroupBlocks(ICorelPage page, IReadOnlyList<NestArea> areas, IReadOnlyList<ICorelShape> outlines,
             IEnumerable<(NestArea Area, IEnumerable<ICorelShape> Pieces)> fills, Func<NestArea, IReadOnlyList<ICorelShape>, ICorelShape?>? legend)
         {
-            var count = 0;
+            var groups = new List<ICorelShape>();
             foreach (var (area, blockPieces) in fills)
             {
                 var pieces = blockPieces.ToList();
@@ -475,12 +528,13 @@ namespace PXToolBox.Outputs.Tools
                 shapes.AddRange(pieces);
                 var label = legend?.Invoke(area, pieces);
                 if (label != null) shapes.Add(label);
+                if (shapes.Count == 0) continue; // área sem nada pra agrupar (ex.: nenhuma peça coube) — nunca agrupa o vazio.
                 var group = shapes.Count == 1 ? shapes[0].GroupAlone() : page.Group(shapes);
                 group.Name = BlockName(area);
-                count++;
+                groups.Add(group);
             }
 
-            return count;
+            return groups;
         }
 
         /// <summary>Espaço entre a legenda e o topo do bloco.</summary>
@@ -580,12 +634,13 @@ namespace PXToolBox.Outputs.Tools
     public sealed class ContourReading
     {
         public ContourReading(IReadOnlyList<NestItem> items, IReadOnlyList<ContourPiece> pieces,
-            IReadOnlyList<(double X, double Y)> offsets, IReadOnlyList<string> boxFallbacks)
+            IReadOnlyList<(double X, double Y)> offsets, IReadOnlyList<string> boxFallbacks, double outwardMarginMm = 0)
         {
             Items = items;
             Pieces = pieces;
             Offsets = offsets;
             BoxFallbacks = boxFallbacks;
+            OutwardMarginMm = outwardMarginMm;
         }
 
         public IReadOnlyList<NestItem> Items { get; }
@@ -594,5 +649,8 @@ namespace PXToolBox.Outputs.Tools
 
         /// <summary>Peças que entraram pela caixa (texto, bitmap, contorno ilegível, grupo grande demais).</summary>
         public IReadOnlyList<string> BoxFallbacks { get; }
+
+        /// <summary>Ver <see cref="NestingService.ReadOutwardMarginMm"/>.</summary>
+        public double OutwardMarginMm { get; }
     }
 }

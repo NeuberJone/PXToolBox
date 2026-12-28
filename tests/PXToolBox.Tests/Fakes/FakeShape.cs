@@ -268,6 +268,16 @@ namespace PXToolBox.Tests.Fakes
             return copy;
         }
 
+        /// <summary>Cada ConvertToBitmapForExport pedido a este objeto, na ordem chamada.</summary>
+        public List<(bool Cmyk, bool TransparentBackground, int Dpi)> BitmapConversions { get; } = new();
+
+        public ICorelShape ConvertToBitmapForExport(bool cmyk, bool transparentBackground, int dpi)
+        {
+            BitmapConversions.Add((cmyk, transparentBackground, dpi));
+            Kind = ShapeKind.Bitmap;
+            return this;
+        }
+
         private ICorelShape CopyDetached()
         {
             var copy = new FakeShape { Name = Name, Kind = Kind, Width = Width, Height = Height, CenterX = CenterX, CenterY = CenterY, RotationAngle = RotationAngle, Geometry = Geometry };
@@ -376,6 +386,11 @@ namespace PXToolBox.Tests.Fakes
 
         public IReadOnlyList<OutlineElement>? ReadOutline() => OutlineElements;
 
+        /// <summary>O que ReadOutlineOutwardMillimeters devolve (0 = sem contorno "pra fora", padrão).</summary>
+        public double OutlineOutwardMillimeters { get; set; }
+
+        public double ReadOutlineOutwardMillimeters() => OutlineOutwardMillimeters;
+
         /// <summary>Como no Corel, em volta do centro: 90°/270° trocam largura e altura da caixa.</summary>
         public void Rotate(double degrees)
         {
@@ -395,6 +410,9 @@ namespace PXToolBox.Tests.Fakes
         public string? FontFamily { get; set; }
 
         public double FontSizePoints { get; set; }
+
+        public TextFontInfo? ReadTextFont() =>
+            IsArtisticText ? new TextFontInfo(FontFamily ?? "", FontSizePoints, Text ?? "") : null;
     }
 
     /// <summary>Simula Application.CreateShapeRange: Group() cria um grupo novo no lugar do primeiro

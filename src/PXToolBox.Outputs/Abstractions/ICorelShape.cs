@@ -130,6 +130,12 @@ namespace PXToolBox.Outputs.Abstractions
         /// <summary>Texto artístico (Shape.Text.IsArtisticText); false para qualquer outro tipo.</summary>
         bool IsArtisticText { get; }
 
+        /// <summary>Fonte/tamanho/texto atuais de um texto artístico (Shape.Text.Story) — só
+        /// leitura. Null fora de texto artístico, ou se o Corel não der a fonte. Usado pelo PX
+        /// Validator para comparar com a lista de fontes aprovadas — nunca detecta "fonte
+        /// faltando" (o Corel substitui silenciosamente; ver <see cref="TextFontInfo"/>).</summary>
+        TextFontInfo? ReadTextFont();
+
         /// <summary>Shape.ConvertToCurves: o mesmo objeto passa a ser curva.</summary>
         void ConvertToCurves();
 
@@ -182,5 +188,18 @@ namespace PXToolBox.Outputs.Abstractions
         /// <summary>Contorno como o Corel desenha o objeto (Shape.DisplayCurve.GetCurveInfo: serve para
         /// curva, retângulo, elipse, polígono e contêiner de PowerClip). Null se o Corel não der um.</summary>
         IReadOnlyList<OutlineElement>? ReadOutline();
+
+        /// <summary>Quanto o contorno aplicado (Shape.Outline) se estende pra FORA do caminho deste objeto,
+        /// em mm: a espessura inteira com justificação "Fora", metade com "Centralizado", 0 com "Por
+        /// dentro" ou sem contorno algum. Usado para o encaixe não colar peças com contorno visível.</summary>
+        double ReadOutlineOutwardMillimeters();
+
+        // ---- Exportar imagem em alta resolução (ImageExportService) ----
+
+        /// <summary>Shape.ConvertToBitmapEx: devolve uma CÓPIA deste objeto já convertida em bitmap, na
+        /// resolução pedida — nunca converte o original (quem chama decide se e quando apagar a cópia
+        /// devolvida, normalmente depois de exportá-la). Usado só pela opção "Converter em bitmap antes
+        /// de exportar" de um PDF.</summary>
+        ICorelShape ConvertToBitmapForExport(bool cmyk, bool transparentBackground, int dpi);
     }
 }

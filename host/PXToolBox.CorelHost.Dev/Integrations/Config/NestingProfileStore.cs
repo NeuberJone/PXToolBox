@@ -107,9 +107,10 @@ namespace PXToolBoxDev.Integrations
             ["spacingCm"] = profile.Spacing,
             ["origin"] = profile.Origin.ToString(),
             ["method"] = profile.Method.ToString(),
-            ["contourCellMm"] = profile.ContourCell,
             ["rotation"] = profile.Rotation.ToString(),
+            ["rotationLimitEnabled"] = profile.RotationLimitEnabled,
             ["rotationLimit"] = profile.RotationLimit.ToString(),
+            ["pieceTypeRotations"] = new JObject(profile.PieceTypeRotations.Select(kv => new JProperty(kv.Key, kv.Value.ToString()))),
             ["searchBest"] = profile.SearchBest,
             ["timeLimitSeconds"] = profile.TimeLimit,
         };
@@ -135,12 +136,33 @@ namespace PXToolBoxDev.Integrations
                 Spacing = json.Value<string>("spacingCm") ?? fallback.Spacing,
                 Origin = Choice(json, "origin", fallback.Origin),
                 Method = Choice(json, "method", fallback.Method),
-                ContourCell = json.Value<string>("contourCellMm") ?? fallback.ContourCell,
                 Rotation = Choice(json, "rotation", fallback.Rotation),
+                RotationLimitEnabled = json.Value<bool?>("rotationLimitEnabled") ?? fallback.RotationLimitEnabled,
                 RotationLimit = Choice(json, "rotationLimit", fallback.RotationLimit),
+                PieceTypeRotations = PieceTypeRotationsFromJson(json["pieceTypeRotations"] as JObject),
                 SearchBest = json.Value<bool?>("searchBest") ?? fallback.SearchBest,
                 TimeLimit = json.Value<string>("timeLimitSeconds") ?? fallback.TimeLimit,
             };
+        }
+
+        /// <summary>Entrada ausente ou ilegível (JSON antigo, de antes da dev.127) = dicionário vazio — nenhum
+        /// tipo com giro próprio, exatamente como antes desta camada existir. Código de tipo ou giro
+        /// desconhecido (versão futura, edição manual) é descartado, nunca inventa um giro.</summary>
+        private static Dictionary<string, NestingProfileRotation> PieceTypeRotationsFromJson(JObject? json)
+        {
+            var result = new Dictionary<string, NestingProfileRotation>();
+            if (json == null) return result;
+            foreach (var property in json.Properties())
+            {
+                if (property.Value.Type == JTokenType.String
+                    && Enum.TryParse<NestingProfileRotation>((string)property.Value!, true, out var rotation)
+                    && Enum.IsDefined(typeof(NestingProfileRotation), rotation))
+                {
+                    result[property.Name] = rotation;
+                }
+            }
+
+            return result;
         }
 
         /// <summary>Nome desconhecido (ou número) vale o inicial.</summary>

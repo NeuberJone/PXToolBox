@@ -31,12 +31,38 @@
             <Setter Property="Foreground" Value="{StaticResource Px.TextMuted}" />
             <Setter Property="TextWrapping" Value="Wrap" />
         </Style>
+        <!-- Template próprio: sem ele, o chrome padrão do WPF pinta um realce claro ao passar o
+             mouse/focar/pressionar por cima do fundo escuro — ficava um botão "esbranquiçado"
+             (docs/ARCHITECTURE.md, 103). Mesmo padrão de ControlUI.xaml. -->
         <Style TargetType="Button">
             <Setter Property="Background" Value="{StaticResource Px.Surface2}" />
             <Setter Property="Foreground" Value="{StaticResource Px.Text}" />
             <Setter Property="BorderBrush" Value="{StaticResource Px.Border}" />
             <Setter Property="Padding" Value="10,5" />
             <Setter Property="Margin" Value="0,0,6,0" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bg" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="4" SnapsToDevicePixels="True">
+                            <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                               VerticalAlignment="Center" RecognizesAccessKey="True" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bg" Property="BorderBrush" Value="{StaticResource Px.Accent}" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bg" Property="Background" Value="{StaticResource Px.Surface1}" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Bg" Property="Opacity" Value="0.45" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
         <Style x:Key="Px.Card" TargetType="Border">
             <Setter Property="Background" Value="{StaticResource Px.Surface1}" />

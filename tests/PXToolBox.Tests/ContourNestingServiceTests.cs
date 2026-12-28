@@ -77,6 +77,73 @@ namespace PXToolBox.Tests
             Assert.All(reading.Offsets.Take(3), o => Assert.Equal((0.0, 0.0), o));
         }
 
+        private static FakeShape Square(double x, double y, double size = 10) => new FakeShape
+        {
+            Kind = ShapeKind.Curve, OutlineElements = Polyline(x, y, x + size, y, x + size, y + size, x, y + size),
+        };
+
+        [Fact]
+        public void ReadContours_NestedGroups_SumsEveryLevel()
+        {
+            // Grupo dentro de grupo (ex.: "Frente" com um subgrupo "Bolso + botões"): Collect é
+            // recursivo — confere que soma TODOS os níveis, não só o primeiro (docs/ARCHITECTURE.md: "um
+            // logo por cima da peça não vira furo" vale também dentro de subgrupos).
+            var inner = new FakeShape { Name = "Bolso", Kind = ShapeKind.Group, CenterX = 15, CenterY = 15 };
+            inner.ShapesList.Add(Square(10, 10));
+            inner.ShapesList.Add(Square(12, 12));
+            var outer = new FakeShape { Name = "Frente", Kind = ShapeKind.Group, Width = 100, Height = 100, CenterX = 50, CenterY = 50 };
+            outer.ShapesList.Add(Square(0, 0, 100));
+            outer.ShapesList.Add(inner);
+
+            var reading = new NestingService().ReadContours(Select(outer), 1);
+
+            Assert.Equal(3, reading.Pieces[0].Shapes.Count); // o quadrado direto + os 2 do subgrupo
+            Assert.Empty(reading.BoxFallbacks);
+        }
+
+        [Fact]
+        public void ReadContours_EmptyGroup_FallsBackToTheBox()
+        {
+            // Grupo sem nenhum filho (ex.: todos os objetos dentro foram apagados): Collect devolve
+            // false (shape.Shapes.Count > 0 é falso) — a peça vai pela caixa, nunca trava nem perde a peça.
+            var empty = new FakeShape { Name = "Vazio", Kind = ShapeKind.Group, Width = 20, Height = 20, CenterX = 10, CenterY = 10 };
+
+            var reading = new NestingService().ReadContours(Select(empty), 1);
+
+            Assert.Equal(new[] { "Vazio" }, reading.BoxFallbacks);
+            Assert.Equal((20.0, 20.0), (reading.Pieces[0].Width, reading.Pieces[0].Height));
+        }
+
+        [Fact]
+        public void ReadContours_GroupOverTheObjectBudget_FallsBackToTheBox_InsteadOfHangingOrThrowing()
+        {
+            // Proteção documentada em NestingService.MaximumOutlineObjects: um grupo gigante (centenas de
+            // objetos) não pode travar a leitura pelo COM — a peça inteira cai pela caixa. Nunca testado
+            // antes (docs/roadmap-master-prioritized.md, "Verificar casos extremos... objetos complexos").
+            var huge = new FakeShape { Name = "GrupoGigante", Kind = ShapeKind.Group, Width = 50, Height = 50, CenterX = 25, CenterY = 25 };
+            for (var i = 0; i < NestingService.MaximumOutlineObjects + 1; i++) huge.ShapesList.Add(Square(0, 0));
+
+            var reading = new NestingService().ReadContours(Select(huge), 1);
+
+            Assert.Equal(new[] { "GrupoGigante" }, reading.BoxFallbacks);
+            Assert.Single(reading.Pieces[0].Shapes); // pela caixa: um anel só, o retângulo da peça
+            Assert.Equal((50.0, 50.0), (reading.Pieces[0].Width, reading.Pieces[0].Height));
+        }
+
+        [Fact]
+        public void ReadContours_CarriesTheOutwardMargin_FromAnyShapeInTheSelection()
+        {
+            // docs/ARCHITECTURE.md, 101: o mesmo valor de NestingServiceTests.ReadOutwardMarginMm,
+            // só conferindo que ReadContours (usado no encaixe pelo contorno real) também o carrega.
+            var piece = L("Manga", 0, 0);
+            piece.OutlineOutwardMillimeters = 3;
+            var other = L("Frente", 200, 0);
+
+            var reading = new NestingService().ReadContours(Select(piece, other), 1);
+
+            Assert.Equal(3, reading.OutwardMarginMm);
+        }
+
         [Fact]
         public void ApplyContour_InterlocksTwoLs_TurningOneAHalfTurn()
         {

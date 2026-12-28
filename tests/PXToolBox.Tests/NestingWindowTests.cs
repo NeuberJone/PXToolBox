@@ -80,6 +80,27 @@ namespace PXToolBox.Tests
                 Sources.Add(sources);
                 return OperationResult.Success("pelo contorno em áreas.");
             }
+
+            public string? LastTecidoNameOverride { get; private set; }
+
+            public FillerPieceLibraryReadResult? ReadFillerCandidates(string? tecidoNameOverride, out string message)
+            {
+                LastTecidoNameOverride = tecidoNameOverride;
+                message = "nenhum arquivo de peças tampa-buraco configurado.";
+                return null;
+            }
+
+            public int DiscardFillerCandidatesCalls { get; private set; }
+
+            public void DiscardFillerCandidates() => DiscardFillerCandidatesCalls++;
+
+            public List<IReadOnlyList<FillerPiecePlacement>> ImportedFillerPlacements { get; } = new();
+
+            public OperationResult? ImportAcceptedFillerPieces(IReadOnlyList<FillerPiecePlacement> placements)
+            {
+                ImportedFillerPlacements.Add(placements);
+                return OperationResult.Success($"{placements.Count} peça(s) tampa-buraco importada(s).");
+            }
         }
 
         /// <summary>Roda a fila da janela (o resultado do cálculo em segundo plano chega por ela) até a condição.</summary>
@@ -150,6 +171,312 @@ namespace PXToolBox.Tests
         }
 
         [Fact]
+        public void FillerPiecesButton_VisibleOnlyInPlainBoxMode_WithAHost_AfterCalculating()
+        {
+            // "Tentar peças tampa-buraco" (pedido do usuário, 2026-11-26): só no modo página/rolo pela
+            // caixa — nunca em várias áreas/separar por camada/pelo contorno (NestingWindow.FillerPieces.cs).
+            Exception? failure = null;
+            var thread = new Thread(() =>
+            {
+                try
+                {
+                    var items = new[] { new NestItem(0, "A", 50, 50) };
+                    var window = new NestingWindow(new NestingSelection(items, 100, 100), new RecordingHost());
+                    try
+                    {
+                        T Find<T>(string name) => (T)window.FindName(name);
+                        var fillerButton = Find<Button>("FillerPiecesButton");
+                        Assert.Equal(Visibility.Visible, fillerButton.Visibility);
+                        Assert.True(fillerButton.IsEnabled);
+
+                        Find<RadioButton>("AreasMode").IsChecked = true;
+                        Find<TextBox>("AreasText").Text = "100 x 100";
+                        Assert.Equal(Visibility.Collapsed, fillerButton.Visibility);
+                    }
+                    finally { window.Close(); }
+                }
+                catch (Exception ex) { failure = ex; }
+            });
+            thread.SetApartmentState(ApartmentState.STA);
+            thread.Start();
+            Assert.True(thread.Join(TimeSpan.FromSeconds(30)), "A janela não terminou.");
+            if (failure != null) throw failure;
+        }
+
+        [Fact]
+        public void AdvancedFillerPiecesButton_VisibleAlongsideTheNormalOne_AndUsesTheGreedyMessagePrefix()
+        {
+            // "Tapa-buraco avançado" (pedido do usuário, 2026-12-01): mesmo lugar/condições do botão
+            // normal, mas a mensagem deixa claro qual caminho rodou (prefixo diferente) — aqui sem
+            // nenhum arquivo de reserva configurado (RecordingHost), só pra confirmar que o clique
+            // chega no host com a flag "avançado" certa, sem precisar montar um encaixe completo.
+            Exception? failure = null;
+            var thread = new Thread(() =>
+            {
+                try
+                {
+                    var items = new[] { new NestItem(0, "A", 50, 50) };
+                    var window = new NestingWindow(new NestingSelection(items, 100, 100), new RecordingHost());
+                    try
+                    {
+                        T Find<T>(string name) => (T)window.FindName(name);
+                        var normalButton = Find<Button>("FillerPiecesButton");
+                        var advancedButton = Find<Button>("AdvancedFillerPiecesButton");
+                        Assert.Equal(Visibility.Visible, advancedButton.Visibility);
+                        Assert.True(advancedButton.IsEnabled);
+
+                        advancedButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                        var messageText = Find<System.Windows.Controls.TextBlock>("MessageText");
+                        Assert.StartsWith("Tapa-buraco avançado:", messageText.Text);
+
+                        normalButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                        Assert.StartsWith("Peças tampa-buraco:", messageText.Text);
+                    }
+                    finally { window.Close(); }
+                }
+                catch (Exception ex) { failure = ex; }
+            });
+            thread.SetApartmentState(ApartmentState.STA);
+            thread.Start();
+            Assert.True(thread.Join(TimeSpan.FromSeconds(30)), "A janela não terminou.");
+            if (failure != null) throw failure;
+        }
+
+        [Fact]
+        public void ProfileList_ShowsButtons_InAlphabeticalOrder_RegardlessOfSaveOrder()
+        {
+            // Pedido do usuário (2026-11-30): a lista de perfis mostrada na janela fica em ordem
+            // alfabética, nunca na ordem de salvamento (essa ordem do arquivo continua intacta —
+            // ver NestingProfileTests, que confere o arquivo preservar a ordem de salvamento).
+            PXToolBoxDev.Integrations.NestingProfileStore.Save(new[]
+            {
+                new NestingProfile { Name = "Rolo 160" },
+                new NestingProfile { Name = "ábaco" },
+                new NestingProfile { Name = "Retalhos" },
+            });
+
+            Exception? failure = null;
+            var thread = new Thread(() =>
+            {
+                try
+                {
+                    var items = new[] { new NestItem(0, "A", 50, 50) };
+                    var window = new NestingWindow(new NestingSelection(items, 100, 100));
+                    try
+                    {
+                        var list = (System.Windows.Controls.WrapPanel)window.FindName("ProfileList");
+                        var names = list.Children.OfType<Button>().Select(b => (string)b.Content).ToList();
+                        Assert.Equal(new[] { "ábaco", "Retalhos", "Rolo 160" }, names);
+                    }
+                    finally { window.Close(); }
+                }
+                catch (Exception ex) { failure = ex; }
+            });
+            thread.SetApartmentState(ApartmentState.STA);
+            thread.Start();
+            Assert.True(thread.Join(TimeSpan.FromSeconds(30)), "A janela não terminou.");
+            if (failure != null) throw failure;
+        }
+
+        [Fact]
+        public void FillerPiecesButton_VisibleInContourPlainMode_AfterCalculating_CollapsedInContourAreas()
+        {
+            // Pedido do usuário (2026-11-30): "Tentar peças tampa-buraco" também pelo contorno real,
+            // não só pela caixa — mesma regra de visibilidade (página/rolo, sem áreas/camadas), só que
+            // depende de clicar "Calcular encaixe" (o contorno não calcula ao vivo, ver CalculateContour).
+            Exception? failure = null;
+            var thread = new Thread(() =>
+            {
+                try
+                {
+                    var items = new[] { new NestItem(0, "A", 60, 60) };
+                    var pieces = new[] { new ContourPiece(0, "A", new IReadOnlyList<IReadOnlyList<NestPoint>>[] { new[] { L(60) } }) };
+                    var host = new RecordingHost { Contours = new ContourReading(items, pieces, new[] { (0.0, 0.0) }, Array.Empty<string>()) };
+                    var window = new NestingWindow(new NestingSelection(items, 100, 100), host);
+                    try
+                    {
+                        T Find<T>(string name) => (T)window.FindName(name);
+                        void Click(string name) => Find<Button>(name).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                        var fillerButton = Find<Button>("FillerPiecesButton");
+
+                        Find<RadioButton>("ContourMethod").IsChecked = true;
+                        Assert.Equal(Visibility.Collapsed, fillerButton.Visibility); // precisa calcular primeiro
+
+                        Click("CalculateButton");
+                        WaitFor(() => Find<Button>("CalculateButton").IsEnabled);
+                        Assert.Equal(Visibility.Visible, fillerButton.Visibility);
+                        Assert.True(fillerButton.IsEnabled);
+
+                        Find<RadioButton>("AreasMode").IsChecked = true;
+                        Find<TextBox>("AreasText").Text = "100 x 100";
+                        Click("CalculateButton");
+                        WaitFor(() => Find<Button>("CalculateButton").IsEnabled);
+                        Assert.Equal(Visibility.Collapsed, fillerButton.Visibility);
+                    }
+                    finally { window.Close(); }
+                }
+                catch (Exception ex) { failure = ex; }
+            });
+            thread.SetApartmentState(ApartmentState.STA);
+            thread.Start();
+            Assert.True(thread.Join(TimeSpan.FromSeconds(30)), "A janela não terminou.");
+            if (failure != null) throw failure;
+        }
+
+        [Fact]
+        public void FillerPiecesButton_VisibleInSheetsMode_AndTryFillerPieces_ReadsCandidatesPerSheetTecido()
+        {
+            // Pedido do usuário (2026-11-30): "Tentar peças tampa-buraco" também no rolo em folhas
+            // (Rolo + "Altura da folha" preenchida) — hoje só o mesmo tecido pra todas as folhas
+            // (sem "Separar por camada"), nunca em "Várias áreas" com nomes distintos.
+            Exception? failure = null;
+            var thread = new Thread(() =>
+            {
+                try
+                {
+                    var items = Enumerable.Range(0, 3).Select(i => new NestItem(i, $"P{i + 1}", 50, 50)).ToArray();
+                    var host = new RecordingHost();
+                    var window = new NestingWindow(new NestingSelection(items, 100, 100), host);
+                    try
+                    {
+                        T Find<T>(string name) => (T)window.FindName(name);
+                        var fillerButton = Find<Button>("FillerPiecesButton");
+                        var message = Find<TextBlock>("MessageText");
+
+                        Find<RadioButton>("RollMode").IsChecked = true;
+                        Find<TextBox>("RollWidth").Text = "50";
+                        Assert.Equal(Visibility.Visible, fillerButton.Visibility); // rolo, comprimento livre: modo simples
+
+                        // Folhas de 60 cm: só 1 peça de 50 cm cabe por folha → 3 folhas.
+                        Find<TextBox>("RollHeight").Text = "60";
+                        Assert.Equal(Visibility.Visible, fillerButton.Visibility);
+                        Assert.True(fillerButton.IsEnabled);
+
+                        fillerButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                        Assert.Null(host.LastTecidoNameOverride); // sem "Nome do perfil" preenchido
+                        Assert.Contains("nenhum arquivo de peças tampa-buraco configurado", message.Text);
+
+                        Find<TextBox>("ProfileName").Text = "Tactel";
+                        fillerButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                        Assert.Equal("Tactel", host.LastTecidoNameOverride);
+
+                        // Voltar pro rolo de comprimento livre: continua "modo simples", não folhas.
+                        Find<TextBox>("RollHeight").Text = "";
+                        Assert.Equal(Visibility.Visible, fillerButton.Visibility);
+
+                        // Várias áreas (nomes distintos): o botão nunca aparece, nem pelo contorno.
+                        Find<RadioButton>("AreasMode").IsChecked = true;
+                        Find<TextBox>("AreasText").Text = "100 x 100";
+                        Assert.Equal(Visibility.Collapsed, fillerButton.Visibility);
+                    }
+                    finally { window.Close(); }
+                }
+                catch (Exception ex) { failure = ex; }
+            });
+            thread.SetApartmentState(ApartmentState.STA);
+            thread.Start();
+            Assert.True(thread.Join(TimeSpan.FromSeconds(30)), "A janela não terminou.");
+            if (failure != null) throw failure;
+        }
+
+        [Fact]
+        public void FillerPiecesButton_DisabledWithoutAHost()
+        {
+            Exception? failure = null;
+            var thread = new Thread(() =>
+            {
+                try
+                {
+                    var items = new[] { new NestItem(0, "A", 50, 50) };
+                    var window = new NestingWindow(new NestingSelection(items, 100, 100));
+                    try
+                    {
+                        T Find<T>(string name) => (T)window.FindName(name);
+                        var fillerButton = Find<Button>("FillerPiecesButton");
+                        Assert.Equal(Visibility.Visible, fillerButton.Visibility);
+                        Assert.False(fillerButton.IsEnabled);
+                    }
+                    finally { window.Close(); }
+                }
+                catch (Exception ex) { failure = ex; }
+            });
+            thread.SetApartmentState(ApartmentState.STA);
+            thread.Start();
+            Assert.True(thread.Join(TimeSpan.FromSeconds(30)), "A janela não terminou.");
+            if (failure != null) throw failure;
+        }
+
+        [Fact]
+        public void TryFillerPieces_PassesTheProfileNameAsTheTecidoOverride_ToTheHost()
+        {
+            // Pedido do usuário (2026-11-27): "Tentar peças tampa-buraco" usa o nome do perfil
+            // carregado como tecido (em vez da camada da seleção) quando ele existe.
+            Exception? failure = null;
+            var thread = new Thread(() =>
+            {
+                try
+                {
+                    var host = new RecordingHost();
+                    var items = new[] { new NestItem(0, "A", 50, 50) };
+                    var window = new NestingWindow(new NestingSelection(items, 100, 100), host);
+                    try
+                    {
+                        T Find<T>(string name) => (T)window.FindName(name);
+                        Find<Button>("FillerPiecesButton").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                        Assert.Null(host.LastTecidoNameOverride);
+
+                        Find<TextBox>("ProfileName").Text = "Tactel";
+                        Find<Button>("FillerPiecesButton").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                        Assert.Equal("Tactel", host.LastTecidoNameOverride);
+                    }
+                    finally { window.Close(); }
+                }
+                catch (Exception ex) { failure = ex; }
+            });
+            thread.SetApartmentState(ApartmentState.STA);
+            thread.Start();
+            Assert.True(thread.Join(TimeSpan.FromSeconds(30)), "A janela não terminou.");
+            if (failure != null) throw failure;
+        }
+
+        [Fact]
+        public void BoxMode_SpacingCountsTheOutwardMargin_OfAnyOutlineApplied_SoVisibleEdgesDontTouch()
+        {
+            // docs/ARCHITECTURE.md, 101: a peça pode ter um contorno (ex.: linha de corte a laser) que se
+            // estende pra fora do caminho dela — a distância pedida tem que valer a partir dele.
+            Exception? failure = null;
+            var thread = new Thread(() =>
+            {
+                try
+                {
+                    var host = new RecordingHost();
+                    var items = new[] { new NestItem(0, "A", 50, 50), new NestItem(1, "B", 50, 50) };
+                    var selection = new NestingSelection(items, 200, 200, outwardMarginMm: 3);
+                    var window = new NestingWindow(selection, host);
+                    try
+                    {
+                        T Find<T>(string name) => (T)window.FindName(name);
+                        Find<TextBox>("AreaMargin").Text = "0";
+                        Find<TextBox>("Spacing").Text = "0";
+
+                        Find<Button>("ApplyButton").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+
+                        var applied = Assert.Single(host.Applied);
+                        var placements = applied.Result.Placements.OrderBy(p => p.Item.Index).ToList();
+                        Assert.Equal(0, placements[0].X);
+                        Assert.Equal(56, placements[1].X); // 50 (peça A) + 2 × 3 mm do contorno aplicado
+                    }
+                    finally { window.Close(); }
+                }
+                catch (Exception ex) { failure = ex; }
+            });
+            thread.SetApartmentState(ApartmentState.STA);
+            thread.Start();
+            Assert.True(thread.Join(TimeSpan.FromSeconds(30)), "A janela não terminou.");
+            if (failure != null) throw failure;
+        }
+
+        [Fact]
         public void Areas_FillOneAfterTheOther_AndApplyGoesToTheAreasHost()
         {
             Exception? failure = null;
@@ -199,6 +526,57 @@ namespace PXToolBox.Tests
                         Find<TextBox>("AreasText").Text = "x";
                         Assert.Equal("Área 1 (“x”): use largura x altura em cm, ex.: 100 x 150.", Find<TextBlock>("MessageText").Text);
                         Assert.False(Find<Button>("ApplyButton").IsEnabled);
+                    }
+                    finally { window.Close(); }
+                }
+                catch (Exception ex) { failure = ex; }
+            });
+            thread.SetApartmentState(ApartmentState.STA);
+            thread.Start();
+            Assert.True(thread.Join(TimeSpan.FromSeconds(30)), "A janela não terminou.");
+            if (failure != null) throw failure;
+        }
+
+        [Fact]
+        public void ProfileName_PrefixesTheBlockNameAsTecido_ButNeverWhenSplitByLayer()
+        {
+            // Pedido do usuário (2026-11-27): o "tecido" de um bloco, fora do modo "Separar por
+            // camada", é o nome digitado em "Nome do perfil" — sem isso, o bloco não tinha como
+            // carregar o nome do tecido (só a camada real, no modo separado por camada).
+            Exception? failure = null;
+            var thread = new Thread(() =>
+            {
+                try
+                {
+                    var host = new RecordingHost();
+                    var items = new[] { new NestItem(0, "Frente", 500, 700), new NestItem(1, "Manga", 250, 200) };
+                    var window = new NestingWindow(new NestingSelection(items, 2100, 2970, layers: new[] { "Tactel", "Tactel" }), host);
+                    try
+                    {
+                        T Find<T>(string name) => (T)window.FindName(name);
+                        Find<TextBox>("AreasText").Text = "60 x 80; Retalho: 30 x 30";
+                        Find<RadioButton>("AreasMode").IsChecked = true;
+                        Find<CheckBox>("GroupBlocks").IsChecked = true;
+                        Find<Button>("ApplyButton").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                        var withoutTecido = Assert.Single(host.AppliedAreas);
+                        Assert.Equal(new[] { "Área 1", "Retalho" }, withoutTecido.Result.Areas.Select(a => a.Name));
+
+                        // Com nome de perfil: prefixa cada área com "Tecido — ".
+                        Find<TextBox>("ProfileName").Text = "Tactel";
+                        Find<TextBox>("Spacing").Text = "0,6"; // libera "Aplicar" de novo (recalcula)
+                        Find<Button>("ApplyButton").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                        var withTecido = host.AppliedAreas[1];
+                        Assert.Equal(new[] { "Tactel — Área 1", "Tactel — Retalho" }, withTecido.Result.Areas.Select(a => a.Name));
+
+                        // Separar por camada: o nome do perfil nunca entra (já tem o nome da camada real).
+                        Find<RadioButton>("RollMode").IsChecked = true;
+                        Find<TextBox>("RollWidth").Text = "220";
+                        Find<CheckBox>("SplitByLayer").IsChecked = true;
+                        Find<TextBox>("Spacing").Text = "0,7"; // libera "Aplicar" de novo
+                        Find<Button>("ApplyButton").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                        var splitByLayer = host.AppliedAreas[2];
+                        Assert.All(splitByLayer.Result.Areas, a => Assert.StartsWith("Tactel — ", a.Name));
+                        Assert.All(splitByLayer.Result.Areas, a => Assert.DoesNotContain("Tactel — Tactel", a.Name));
                     }
                     finally { window.Close(); }
                 }
@@ -749,7 +1127,8 @@ namespace PXToolBox.Tests
                         Find<TextBox>("AreaMargin").Text = "0";
                         Find<TextBox>("Spacing").Text = "0";
                         Assert.True(Find<RadioButton>("NoRotation").IsChecked);       // padrão do tecido: não girar
-                        Assert.True(Find<RadioButton>("LimitQuarterTurns").IsChecked); // sem limite
+                        Assert.False(Find<CheckBox>("LimitEnabled").IsChecked);       // padrão: sem limite nenhum
+                        Assert.True(Find<RadioButton>("LimitQuarterTurns").IsChecked); // escolha de sub-opção, só vale se o toggle for ligado
 
                         Assert.Contains("1 peça(s) encaixada(s), 1 girada(s) 90°", report.Text);
                         Assert.Contains("Não couberam: Faixa", report.Text);
@@ -760,10 +1139,79 @@ namespace PXToolBox.Tests
                         Assert.Equal("Manga", Assert.Single(applied.Placements).Item.Name);
                         Assert.True(applied.Placements[0].Rotated);
 
-                        // O tecido aceita no máximo 180°: a manga também não gira mais.
+                        // Ligar o limite e escolher "0° e 180°": o tecido aceita no máximo 180°, a manga não gira mais.
+                        Find<CheckBox>("LimitEnabled").IsChecked = true;
                         Find<RadioButton>("LimitHalfTurn").IsChecked = true;
                         Assert.Contains("0 peça(s) encaixada(s)", report.Text);
                         Assert.Contains("O tecido aceita no máximo “0° e 180°” — limitado: Manga", report.Text);
+                    }
+                    finally { window.Close(); }
+                }
+                catch (Exception ex) { failure = ex; }
+            });
+            thread.SetApartmentState(ApartmentState.STA);
+            thread.Start();
+            Assert.True(thread.Join(TimeSpan.FromSeconds(30)), "A janela não terminou.");
+            if (failure != null) throw failure;
+        }
+
+        /// <summary>Giro por tipo de peça (docs/ARCHITECTURE.md, 96): entre a marcação própria e o padrão do
+        /// tecido, só quando a seleção trouxe o tipo de cada peça (<see cref="NestingSelection.PieceTypes"/>).</summary>
+        [Fact]
+        public void PieceTypeRotation_AppliesOnlyWithoutOwnMarking_AndRespectsTheFabricLimit()
+        {
+            Exception? failure = null;
+            var thread = new Thread(() =>
+            {
+                try
+                {
+                    // Página de 100 de largura: peças de 120 × 20 só cabem deitadas (giradas 90°).
+                    var items = new[]
+                    {
+                        new NestItem(0, "Manga", 120, 20),                                      // sem marcação própria: usa o tipo
+                        new NestItem(1, "Faixa", 120, 20, ContourNester.Rotations.None),         // marcação própria: tipo nunca é consultado
+                    };
+                    var pieceTypes = new Dictionary<string, PXToolBox.Core.Naming.PieceTypeCode?>
+                    {
+                        ["Manga"] = PXToolBox.Core.Naming.PieceTypeCode.Cam2, ["Faixa"] = PXToolBox.Core.Naming.PieceTypeCode.Reg1,
+                    };
+                    var host = new RecordingHost();
+                    var window = new NestingWindow(new NestingSelection(items, 100, 300, pieceTypes: pieceTypes), host);
+                    try
+                    {
+                        T Find<T>(string name) => (T)window.FindName(name);
+                        var report = Find<TextBox>("ReportText");
+                        Find<TextBox>("AreaMargin").Text = "0";
+                        Find<TextBox>("Spacing").Text = "0";
+                        Assert.True(Find<RadioButton>("NoRotation").IsChecked); // padrão do tecido: não girar
+                        Assert.Contains("0 peça(s) encaixada(s)", report.Text); // nenhuma marcação ainda: nada gira
+
+                        // Camisa Manga Longa → 90° em 90°: só a Manga (sem marcação própria) usa.
+                        Find<ComboBox>("PieceTypeRotationCam2Combo").SelectedIndex = 3;
+                        Assert.Contains("1 peça(s) encaixada(s), 1 girada(s) 90°", report.Text);
+                        Assert.Contains("Não couberam: Faixa", report.Text);
+                        // Giro por tipo nunca é "marcação própria": a linha só cita a Faixa (que TEM marcação
+                        // própria — "não girar" — apesar do tipo dela, Regata); a Manga não aparece ali.
+                        Assert.Contains("Giro próprio: Faixa (não girar)", report.Text);
+
+                        // Ligar o limite: o tecido aceita no máximo 180°, o giro por tipo também é cortado (não
+                        // aparece como "limitado" — isso é exclusivo da marcação própria, ver NestRotationTests).
+                        Find<CheckBox>("LimitEnabled").IsChecked = true;
+                        Find<RadioButton>("LimitHalfTurn").IsChecked = true;
+                        Assert.Contains("0 peça(s) encaixada(s)", report.Text);
+                        Assert.DoesNotContain("limitado", report.Text);
+
+                        // Perfil salvo/recarregado: o combo volta à mesma escolha (CaptureProfile/FillFields).
+                        Find<RadioButton>("LimitHalfTurn").IsChecked = false;
+                        Find<RadioButton>("LimitQuarterTurns").IsChecked = true;
+                        var saved = window.GetType()
+                            .GetMethod("CaptureProfile", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
+                            .Invoke(window, new object[] { "Teste" }) as NestingProfile;
+                        Assert.Equal(NestingProfileRotation.QuarterTurns, saved!.PieceTypeRotations["CAM2"]);
+                        Find<ComboBox>("PieceTypeRotationCam2Combo").SelectedIndex = 0;
+                        window.GetType().GetMethod("ApplyProfile", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
+                            .Invoke(window, new object[] { saved });
+                        Assert.Equal(3, Find<ComboBox>("PieceTypeRotationCam2Combo").SelectedIndex);
                     }
                     finally { window.Close(); }
                 }

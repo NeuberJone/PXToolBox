@@ -13,6 +13,36 @@
         digitação dentro do CorelDRAW.
     -->
     <Window.Resources>
+        <!-- Template próprio: sem ele, o chrome padrão do WPF pinta um realce claro ao passar o
+             mouse/focar/pressionar por cima do Background de cada botão (definido por instância
+             aqui, sem um Style próprio) — ficava um botão "esbranquiçado" (docs/ARCHITECTURE.md,
+             103). Mesmo padrão de ControlUI.xaml; Background/Foreground/BorderBrush continuam
+             vindo de cada botão (TemplateBinding), só o realce de mouse/pressionado muda. -->
+        <Style TargetType="Button">
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bg" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="4" SnapsToDevicePixels="True">
+                            <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                               VerticalAlignment="Center" RecognizesAccessKey="True" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bg" Property="BorderBrush" Value="#4DA3FF" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bg" Property="Background" Value="#262629" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Bg" Property="Opacity" Value="0.45" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
         <!-- Menu escuro do item do roteiro (mesmo desenho do de Personalizar painel). -->
         <Style x:Key="Px.ContextMenu" TargetType="ContextMenu">
             <Setter Property="Foreground" Value="#F2F2F4" />

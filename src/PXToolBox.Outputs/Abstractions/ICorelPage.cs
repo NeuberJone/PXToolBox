@@ -33,6 +33,13 @@ namespace PXToolBox.Outputs.Abstractions
         /// <summary>Centraliza as formas indicadas em relação à página (AlignAndDistribute center/center).</summary>
         void CenterOnPage(IEnumerable<ICorelShape> shapes);
 
+        /// <summary>Torna estas formas (e só estas) a seleção atual (ShapeRange.CreateSelection) —
+        /// equivalente a <see cref="IShapeArrangement.Select"/>, mas sem precisar de um
+        /// ICorelWorkspace à parte quando quem chama já tem a página (ex.: NestingService, que
+        /// precisa restaurar a seleção nas peças de nível superior no final do encaixe, nunca
+        /// nos filhos de um grupo que a leitura de contorno pode ter tocado por baixo).</summary>
+        void Select(IEnumerable<ICorelShape> shapes);
+
         /// <summary>
         /// Equivalente a "Shapes.All.CreateSelection": as formas atualmente selecionáveis na
         /// página. No CorelDRAW real, uma forma numa camada oculta ou bloqueada NÃO pode ser

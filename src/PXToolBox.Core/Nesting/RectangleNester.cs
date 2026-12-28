@@ -23,7 +23,8 @@ namespace PXToolBox.Core.Nesting
         public double Height { get; }
 
         /// <summary>Giro próprio da peça (<see cref="NestRotations"/>); null = o giro do encaixe. Pela caixa, só
-        /// <see cref="ContourNester.Rotations.QuarterTurns"/> gira (90°); 180° não muda a caixa.</summary>
+        /// <see cref="ContourNester.Rotations.QuarterTurns"/> e <see cref="ContourNester.Rotations.FreeAngle"/>
+        /// giram (90°; ângulo livre não ajuda a caixa, então aqui vale o mesmo que 90°); 180° não muda a caixa.</summary>
         public ContourNester.Rotations? Rotation { get; }
     }
 
@@ -132,7 +133,9 @@ namespace PXToolBox.Core.Nesting
             {
                 Rect? best = null;
                 var bestRotated = false;
-                var turns = item.Rotation.HasValue ? item.Rotation == ContourNester.Rotations.QuarterTurns : allowRotation;
+                var turns = item.Rotation.HasValue
+                    ? item.Rotation == ContourNester.Rotations.QuarterTurns || item.Rotation == ContourNester.Rotations.FreeAngle
+                    : allowRotation;
                 foreach (var rotated in turns && Math.Abs(item.Width - item.Height) > Epsilon ? new[] { false, true } : new[] { false })
                 {
                     var w = (rotated ? item.Height : item.Width) + spacing;

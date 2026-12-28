@@ -62,6 +62,18 @@ namespace PXToolBoxDev
             });
         }
 
+        // Marcação por propriedade (PieceTypeMarkingService), independente do nome — nunca usa
+        // ToTypeCombo/FromTypeCombo (que são da renomeação). Ver docs/ARCHITECTURE.md, 95.
+        private void OnMarkPieceTypeCam1(object sender, RoutedEventArgs e) => SetPieceTypeMark(PieceTypeCode.Cam1);
+        private void OnMarkPieceTypeCam2(object sender, RoutedEventArgs e) => SetPieceTypeMark(PieceTypeCode.Cam2);
+        private void OnMarkPieceTypeReg1(object sender, RoutedEventArgs e) => SetPieceTypeMark(PieceTypeCode.Reg1);
+        private void OnMarkPieceTypeCol1(object sender, RoutedEventArgs e) => SetPieceTypeMark(PieceTypeCode.Col1);
+        private void OnMarkPieceTypeCal1(object sender, RoutedEventArgs e) => SetPieceTypeMark(PieceTypeCode.Cal1);
+        private void OnMarkPieceTypeSho1(object sender, RoutedEventArgs e) => SetPieceTypeMark(PieceTypeCode.Sho1);
+
+        private void SetPieceTypeMark(PieceTypeCode type) =>
+            RunOnSelection("Marcar tipo de peça", ws => _pieceTypeMarking.Toggle(ws.ActiveSelection, type));
+
         private bool TryGetToCode(out PieceTypeCode to)
         {
             var toCode = ToTypeCombo.SelectedItem as string;

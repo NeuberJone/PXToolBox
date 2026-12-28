@@ -4,7 +4,7 @@
         Title="PX Tool Box DEV — Dividir em partes (Slice)"
         Width="820" Height="720" MinWidth="640" MinHeight="560"
         WindowStartupLocation="CenterScreen" Background="#1E1E20" Foreground="#E4E4E6"
-        ShowInTaskbar="False"
+        ShowInTaskbar="True"
         Loaded="Window_Loaded" Closed="Window_Closed" Activated="Window_Activated">
     <!--
         "Dividir em partes (Slice)": prévia do plano (Core/Slicing/SlicePlanner) e, pelo ISliceHost
@@ -26,12 +26,53 @@
             <Setter Property="BorderBrush" Value="#56565E" />
             <Setter Property="Padding" Value="6,4" />
         </Style>
+        <!-- Template próprio: sem ele, o chrome padrão do WPF pinta um realce claro ao passar o
+             mouse/focar/pressionar por cima do fundo escuro — ficava um botão "esbranquiçado"
+             (docs/ARCHITECTURE.md, 103). Mesmo padrão de ControlUI.xaml. -->
         <Style TargetType="Button">
             <Setter Property="Background" Value="#2E2E32" />
             <Setter Property="Foreground" Value="#E4E4E6" />
             <Setter Property="BorderBrush" Value="#56565E" />
             <Setter Property="Padding" Value="12,6" />
             <Setter Property="Margin" Value="0,8,8,0" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle">
+                <Setter.Value>
+                    <Style>
+                        <Setter Property="Control.Template">
+                            <Setter.Value>
+                                <ControlTemplate>
+                                    <Rectangle Margin="1" StrokeThickness="1.5" Stroke="#4DA3FF"
+                                               RadiusX="3" RadiusY="3" StrokeDashArray="1 1" />
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                </Setter.Value>
+            </Setter>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bg" Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="4" SnapsToDevicePixels="True">
+                            <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                               VerticalAlignment="Center" RecognizesAccessKey="True" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bg" Property="BorderBrush" Value="#4DA3FF" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bg" Property="Background" Value="#262629" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Bg" Property="Opacity" Value="0.45" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
         <Style TargetType="RadioButton">
             <Setter Property="Foreground" Value="#E4E4E6" />

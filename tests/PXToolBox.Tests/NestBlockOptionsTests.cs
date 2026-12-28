@@ -74,7 +74,7 @@ namespace PXToolBox.Tests
 
             Assert.True(result.IsSuccess, result.Message);
             Assert.Contains("2 bloco(s) agrupado(s), com legenda", result.Message);
-            var groups = layer.ShapesList.OfType<FakeShape>().Where(s => s.Name.StartsWith("Bloco: ")).OrderBy(s => s.Name).ToList();
+            var groups = layer.ShapesList.OfType<FakeShape>().Where(s => s.Name.StartsWith("bloco_")).OrderBy(s => s.Name).ToList();
             Assert.Equal(new[] { "Área: Folha 1 (10 × 5 cm)", "P1", "P2", "Legenda: Folha 1" }, groups[0].ShapesList.Select(s => s.Name));
             Assert.Equal(new[] { "Área: Folha 2 (10 × 5 cm)", "P3", "Legenda: Folha 2" }, groups[1].ShapesList.Select(s => s.Name));
             var first = (FakeShape)groups[0].ShapesList.Single(s => s.Name == "Legenda: Folha 1");
@@ -84,6 +84,39 @@ namespace PXToolBox.Tests
             Assert.Equal(210, first.CenterY - first.Height / 2, 6);
             var second = groups[1].ShapesList.Single(s => s.Name == "Legenda: Folha 2");
             Assert.Equal(130, second.CenterX - second.Width / 2, 6);   // folha 2 começa em 100 + 30
+        }
+
+        [Fact]
+        public void Apply_AreaWithNoPieces_SkipsTheBlock_NeverGroupsEmpty()
+        {
+            // Achado do usuário em uso real, 2026-11-30 (peças tampa-buraco pelo contorno, em
+            // folhas): uma área sem NENHUMA peça (ex.: o reencaixe com candidatas tampa-buraco não
+            // conseguiu manter as peças reais numa folha) derrubava o Corel (NullReferenceException
+            // dentro de Shape/Layer.Group com uma lista vazia) — nunca deve tentar agrupar o vazio.
+            var page = new FakePage { Width = 300, Height = 200 };
+            var layer = new FakeLayer { Name = "Camada 1" };
+            page.LayersList.Add(layer);
+            var selection = new FakeSelection();
+            selection.ShapesList.Add(layer.AddShape(new FakeShape { Name = "P1", Kind = ShapeKind.Group, CenterX = 900, CenterY = 900, Width = 40, Height = 40 }));
+            var service = new NestingService();
+            var items = service.ReadItems(selection, 1);
+
+            var withPiece = new AreaFill<NestResult>(new NestArea("Folha 1", 100, 50), 0, RectangleNester.Nest(items, 100, 50, 0, 0, false));
+            // Peça grande demais pra caber: Placements fica vazio sem precisar de uma lista vazia
+            // (RectangleNester.Nest recusa lista vazia) — mesmo efeito da área que o reencaixe com
+            // tampa-buraco zerou.
+            var tooBig = new[] { new NestItem(0, "Grande demais", 10000, 10000) };
+            var empty = new AreaFill<NestResult>(new NestArea("Folha 2", 100, 50), 0, RectangleNester.Nest(tooBig, 100, 50, 0, 0, false), 60);
+            var plan = new AreaNestResult<NestResult, NestItem>(
+                new[] { withPiece.Area, empty.Area }, new[] { 0.0, 0.0 }, new[] { withPiece, empty }, Array.Empty<NestItem>(), new[] { 0.0, 60.0 });
+
+            var result = service.ApplyAreas(selection, page, 1, items, plan, resizePage: false, drawAreas: false, groupBlocks: true, legends: false);
+
+            Assert.True(result.IsSuccess, result.Message);
+            Assert.Contains("1 bloco(s) agrupado(s)", result.Message);
+            var groups = layer.ShapesList.OfType<FakeShape>().Where(s => s.Name.StartsWith("bloco_")).ToList();
+            Assert.Single(groups);
+            Assert.Equal(new[] { "P1" }, groups[0].ShapesList.Select(s => s.Name));
         }
 
         [Fact]

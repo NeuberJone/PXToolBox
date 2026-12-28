@@ -1,5 +1,31 @@
 # Arquitetura — PX Tool Box
 
+> As seções abaixo (1–90) ficam em ordem cronológica — cada uma é o registro do que foi
+> investigado/decidido naquela iteração, e **não é reescrita** quando um assunto volta depois.
+> Este índice agrupa por assunto e aponta, em **negrito**, a seção com a decisão vigente de
+> cada um — as outras seções do mesmo assunto continuam valendo como histórico/contexto, exceto
+> onde indicado "substituída". Etapa C5 de `docs/architecture-audit.md`.
+
+## Índice por assunto (decisão vigente)
+
+| Assunto | Seções | Vigente |
+|---|---|---|
+| Ecossistema, distribuições, add-on, isolamento COM | 1, 2, 3, 4, 5, 7, 12, 13 | cada uma é a única sobre o tema |
+| Build, versões DEV, empacotamento | 16, 38 | **87** (matriz de versão do Corel) e **89** (C1, manifesto com `sourceDirty`/ListForge) |
+| ListForge standalone e integrado | 9, 10, 17, 18 | **10** (modo Clássico); 17/18 são correções/infra que continuam valendo |
+| Nexor e contexto de produção (OrderContext) | 14, 19, 20, 21, 22, 23, 24, 41 | **23** (databaseId, substitui installationId) + **41** (resumo na seção Produção); 19/20/21/24 continuam valendo como o fluxo em si |
+| Medidas e conversão de unidade | 25, 26, 27, 28, 30, 33, 61 | **30** (quarto bug, correção da fonte: `Rulers.HUnits/VUnits`) e **90** (C2, conversão centralizada em `Corel/CorelUnits`) — 26–28 são bugs já corrigidos pelo seguinte, mantidos como histórico do porquê |
+| Diagnóstico (painel) | 11, 29, 34, 42, 46 | **29** (Inspecionar Shape.Properties) + **34** (layout) + **42** (comparação antes/depois) — cada um é a única seção do seu recurso |
+| Painel — Favoritos e personalização | 35, 36, 44, 45, 63 | **45** (nomes, seções criadas, lugar de cada ferramenta — soma 36 e 44) + **35/44** para o mecanismo de Favoritos + **63** (busca) |
+| Camadas e códigos de peça | 6, 15, 31, 32, 37, 48 | **48** (padrão antigo/novo de camadas) + **32** (ocultar/mostrar) + **37** (remover códigos) — 6/15/31 são bugs já corrigidos, mantidos como histórico |
+| Cadastro de moldes | 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 60 | **60** (Validar molde) soma todas as fases anteriores (49–55, 57, 58); 56 é a infra de preferências portáteis do recurso |
+| Manual de uso | 59 | **59** |
+| Montagem — Slice (dividir em partes) | 62, 64, 67, 74, 75, 82, 83 | **83** (miniatura com cores) soma as anteriores; cada uma acrescenta um recurso ao Slice, nenhuma substitui outra |
+| Montagem — Encaixar peças (Nesting) | 65, 66, 68, 69, 70, 71, 72, 73, 76, 77, 78, 79, 80, 81, 86, 88 | **88** (giro de cada peça, dev.120) soma todas as anteriores; 73 é a infra de preferências portáteis dos perfis |
+| Ferramentas do SISBolt | 43 | **43** |
+| Bugs específicos do CorelDRAW 2026 (agrupar/camada do grupo) | 84, 85 | **84** e **85** (cada um é a única seção do seu bug) |
+| Auditoria de arquitetura do host (2026-11-16) | 87, 89, 90, 91, 92 | ver `docs/architecture-audit.md` — plano C1–C5; C1=89, C2=90, C3=91, C4=92 |
+
 ## 1. Ecossistema
 
 | Produto | Responsabilidade |
@@ -5175,6 +5201,11 @@ montagem; o perfil guarda o giro padrão e o máximo que o tecido aceita); a mar
   parte), um passo de desfazer cada (`RunWithWorkspace`). 4 ferramentas novas no catálogo (90 no total) e no manual.
 - Fora desta entrega: ângulos livres (o motor só tem 0/90/180/270), indicação na prévia de quais peças têm giro
   próprio (o relatório lista), perfis por tipo de peça e o tecido vindo do Nexor.
+- **Smoke test real (2026-11-16):** confirmado no Corel só o botão "Giro no encaixe" em si (selecionar peça,
+  clicar, estado destacado/misto, Ctrl+Z) — ver `docs/mvp-smoke-test.md`, seção 4bb, passo 1. Os demais passos
+  (persistência via Diagnóstico, salvar/reabrir, encaixe aplicado com o giro, limite do tecido, desfazer o
+  encaixe) continuam pendentes de smoke real, só a persistência da propriedade foi conferida por script COM
+  (ver achado acima, "Conferido por COM").
 
 **Achado (anterior a esta entrega, não corrigido):** com distância 0 entre as peças, `ContourNester.Verify` trata
 peças que só encostam como sobrepostas ("X e Y se sobrepõem") e a janela não deixa aplicar — acontece também sem
@@ -5219,3 +5250,531 @@ Resetar ângulo) e o `CorelShapeAdapter.SetOutline` mais uma.
 - `CorelBoundaryTests`: falha se `ConvertUnits(` aparecer no host fora de `Corel\`.
 - **Limite honesto:** os métodos chamam o COM do Corel e não têm teste automatizado próprio (as interfaces do
   interop não são falsificáveis de forma prática); a garantia é a revisão da troca 1:1, a compilação e o smoke 4bc.
+
+## 91. ControlUI.xaml.cs dividido por seção do painel (C3)
+
+Etapa C3 de `docs/architecture-audit.md` (achado A4: o arquivo tinha 2908 linhas). Só move código, sem mudar
+lógica — cada handler foi para o arquivo da seção do painel (`ControlUI.xaml`, `Expander`) a que seu botão
+pertence, não da seção em que o código antigo estava textualmente perto.
+
+- `ControlUI.xaml.cs` (2908 → 1210 linhas): sobram os campos de serviço, os construtores, Favoritos, Layout
+  das seções, Buscar ferramenta, o ciclo de vida do painel (`Connect`/Attach-DetachSelectionChange/
+  OnPanelUnloaded) e os helpers chamados por mais de uma seção (`RunOnSelection`, `RunOnDocument`,
+  `RunOnActivePage`, `SetStatus`, `UpdateOutputFolderPreview` — este último também usado pela Produção).
+- Um arquivo novo por seção: `ControlUI.Grid.cs`, `.Montagem.cs`, `.Moldes.cs`, `.Codigos.cs`, `.Camadas.cs`,
+  `.Saidas.cs`, `.TipoDePeca.cs`, `.Objetos.cs`, `.Medidas.cs`, `.Listas.cs`, `.Producao.cs`, `.Diagnostico.cs`
+  — todos `partial class ControlUI` no namespace `PXToolBoxDev`, sem mudar namespace nem tipo.
+- Três casos em que o botão (XAML) discordava de onde o código antigo estava: `OnOpenUserManual`/
+  `OnReleaseNotes`/`OnInspectShapeProperties` foram para Diagnóstico (botão está em `DiagnosticsSection`);
+  `OnPrepareNewGrid`/`OnPrepareNewMold`/`*NewStandard`/`OnConvertLayerStandard` foram para Saídas (botão está
+  em `OutputSection`), não Grid/Moldes.
+- Build: 0 erros. Testes automatizados: 436/436 (net8.0) e 919/919 (net48) — mesma contagem de antes da
+  divisão. Sem smoke test no Corel (reorganização estática); o smoke pendente é abrir o painel e um botão de
+  cada seção, por ser o risco que o próprio plano C3 já apontava.
+
+## 92. Integrations/ organizado em Config/ e Contracts/ (C4)
+
+Etapa C4 de `docs/architecture-audit.md` (achado A5: 21 arquivos misturando responsabilidades). Só move
+arquivo — nenhum namespace, tipo ou chave de configuração muda; o projeto é SDK-style e inclui `.cs`
+recursivamente, então a mudança de pasta não exigiu editar o `.csproj`.
+
+- `Integrations/Config/` (9): `AtomicFileWriter`, `ListForgeConfigStore`, `ListForgeIntegratedSettings`,
+  `ListForgeIntegratedSettingsStore`, `MoldSettingsStore`, `NestingProfileStore`, `NexorConfigStore`,
+  `OutputFolderConfigStore`, `PortablePreferencesService`.
+- `Integrations/Contracts/` (4): `ExecutionResultService`, `OrderContextHistoryStore`,
+  `OrderContextPathLoader`, `OrderContextService` — o contrato Nexor v1 (§19–21).
+- `Integrations/` (resto, 8): `ListForgeInputBackupService`, `ListForgeLauncher`,
+  `ListForgeProcessingHistoryEntry`, `ListForgeProcessingHistoryService`, `NexorLauncher`, `PxLogger`,
+  `PxVersionInfo`, `SupportPackageService` — sem um lugar óbvio melhor que a raiz da pasta.
+- Build: 0 erros. Testes automatizados: 436/436 (net8.0) e 919/919 (net48) — mesma contagem de antes da
+  mudança. Smoke pendente: abrir as configurações do ListForge e do Nexor no Corel (o plano C4 já apontava
+  esse risco, por mexer em `*ConfigStore`).
+
+## 93. "Não travar ângulo" no giro no encaixe (ângulo livre além de 0/90/180/270)
+
+Pedido do usuário (2026-11-17), depois de remover o botão "Herdar do tecido" (§88 revisado): o encaixe pelo
+contorno só testava múltiplos exatos de 90°. Isso era documentado como fora de escopo em §88
+("ângulos livres (o motor só tem 0/90/180/270)") — agora existe uma 4ª opção, mais permissiva que
+`QuarterTurns`, nos dois lugares do giro (peça individual e janela "Encaixar peças").
+
+- **Bug corrigido no caminho**: `ContourNester.Rotate(NestPoint, int)` devolvia o ponto **sem girar** para
+  qualquer ângulo que não fosse exato múltiplo de 90° (`_ => point`). Nunca dava erro porque nada no motor
+  chamava com outro ângulo antes desta entrega — ficou latente. Agora usa seno/cosseno para qualquer
+  ângulo, mantendo o caminho exato (sem ruído de ponto flutuante) para 0°/90°/180°/270°.
+- **`ContourNester.Rotations.FreeAngle`** (4º valor do enum, o mais permissivo — `NestRotations` depende da
+  ordem dos valores para a precedência peça → tecido, igual antes). `NestRotations.Angles(FreeAngle)`
+  devolve 24 ângulos de 15° em 15° (`NestRotations.FreeAngleStepDegrees`) — não é busca contínua de
+  verdade, é uma grade fina; mais fino do que isso fica caro (cada ângulo é uma máscara rasterizada a mais
+  por peça, recalculada a cada tentativa de alinhamento).
+- **Pela caixa (`RectangleNester`) não ganha nada com ângulo livre** — rotação fora de 0°/90°/180°/270° só
+  aumenta a caixa de um retângulo. `FreeAngle` nessa via se comporta exatamente como `QuarterTurns` (tenta
+  só a virada de 90°); a diferença só existe pelo contorno real.
+- **Nos dois lugares pedidos**: painel Montagem › "Giro no encaixe" (peça individual) ganhou o botão "Não
+  travar ângulo" (`assembly.nest-rotation.free`, catálogo e manual atualizados); a janela "Encaixar peças"
+  ganhou a opção em **ambos** os grupos de rádio — "Girar as peças" (`FreeRotation`, giro padrão do tecido
+  para peças sem marcação própria) e "O tecido aceita no máximo" (`LimitFreeAngle`). Removi o qualificador
+  "(sem limite)" do rádio "90° em 90°" da segunda lista, já que ele deixou de ser o mais permissivo.
+  Nenhuma opção existente mudou de posição, nome ou padrão marcado (`QuarterTurns` continua o padrão de
+  "o tecido aceita no máximo"; "Não girar" continua o padrão de "Girar as peças").
+- `NestingProfileRotation` (perfis salvos da janela) ganhou o mesmo 4º valor; perfis antigos sem o campo
+  continuam caindo em `QuarterTurns` (padrão inalterado — ver §88 e `NestingProfileTests`).
+- Build: 0 erros. Testes automatizados: 442/442 (net8.0) e 925/925 (net48) — 6 testes novos (rotação em
+  ângulo arbitrário, grade de ângulos do giro livre, degradação pela caixa). **Nenhum smoke test real no
+  Corel foi feito** — ver `docs/mvp-smoke-test.md`.
+
+## 94. Giro no encaixe: os 4 botões viraram alternar (ligar/desligar)
+
+Pedido do usuário (2026-11-17): "os botões de ativar tipos de rotação, 90 graus por exemplo, tem que ativar
+e desligar". Desde a §93 (remoção do botão "Herdar do tecido"), os 4 botões de giro por peça (`OnNestRotationFixed`/
+`HalfTurn`/`QuarterTurns`/`Free`) só gravavam a opção — nunca havia como uma peça já marcada voltar a
+herdar do tecido pelo painel (o serviço sempre aceitou `null` nesse sentido; só não havia chamador).
+
+- **`NestRotationService.Toggle(ICorelSelection, ContourNester.Rotations)`** (novo): mesmo padrão de
+  `StandardSizeService.Toggle` — se TODA a seleção já está marcada com a opção clicada, desliga (volta a
+  herdar, `Apply(selection, null)`); senão, marca TODAS as peças selecionadas com essa opção (mesmo numa
+  seleção mista, ou já marcada com outra opção — nunca "só desliga as que bate, ignora o resto").
+  `ControlUI.Montagem.SetNestRotation` passou de `_nestRotation.Apply(selection, rotation)` direto para
+  `_nestRotation.Toggle(selection, rotation)`.
+- Dica de cada botão (`ControlUI.xaml.cs`, `rotationNote`) e o Manual de uso (`assembly.nest-rotation.*`,
+  4 entradas) ganharam a frase "Clique de novo pra desligar (a peça volta a herdar do tecido)" — nenhum
+  texto de propósito/passos mudou, só uma nota a mais em cada um.
+- **Testes**: `NestRotationTests` +4 (`Toggle_AllMarkedWithThisOption_TurnsOffBackToInherit`,
+  `Toggle_NotAllMarkedWithThisOption_MarksEveryPieceWithIt`,
+  `Toggle_MixedSelection_MarksEveryPieceWithTheOption_RatherThanTurningOff`,
+  `Toggle_EmptySelection_ReturnsRequiredMessage`). Suíte completa 446/446 (net8.0) + 929/929 (net48).
+  **Nenhum smoke test real no Corel foi feito** — ver `docs/mvp-smoke-test.md`, §4bf (a confirmar: clicar
+  duas vezes no mesmo botão com a seleção toda destacada desliga; clicar num botão diferente de uma peça já
+  marcada troca a marcação, nunca desliga).
+
+## 95. Giro no encaixe por TIPO de peça — só o motor, sem UI ainda (roadmap mestre, ordem 2)
+
+`docs/roadmap-master-prioritized.md` pedia "perfis opcionais por tipo de peça, sem depender do nome para
+inferir propriedades". Implementado só a parte do MOTOR (Core, 100% coberta por teste, zero risco pro que já
+existe) — **a UI/persistência fica de fora de propósito**, porque a frase "sem depender do nome" tem uma
+tensão real que só o usuário pode resolver (ver "Decisão em aberto" abaixo), e eu não quis gastar esforço de
+UI numa decisão que pode mudar.
+
+- **3ª camada de precedência**: peça (marcação própria, `NestRotationService`) → **tipo da peça (novo)** →
+  tecido (padrão/máximo do perfil). `NestRotations.Effective` ganhou uma sobrecarga de 4 parâmetros
+  (`piece, byType, fabricDefault, fabricLimit`); a de 3 parâmetros existente chama a nova com `byType: null`
+  — **nenhum comportamento existente muda** (toda a suíte antiga continua passando sem alteração).
+  `NestRotations.Resolve` (as duas sobrecargas, por caixa e por contorno) ganharam um parâmetro opcional
+  `Func<string, Rotations?>? byPieceType = null`, chamado só quando a peça NÃO tem marcação própria — a
+  lista de "peças limitadas pelo tecido" continua só a marcação própria (giro por tipo nunca é "uma escolha
+  que foi cortada", porque não foi uma escolha consciente de quem marcou a peça).
+- **`PieceTypeRotationProfile`** (`Core/Nesting`, novo): dicionário `PieceTypeCode → Rotations` (os mesmos 6
+  tipos de `PieceTypeRenameService`: Cam1, Cam2, Reg1, Col1, Cal1, Sho1 — nenhum tipo novo inventado).
+  `Set`/`Clear`/`For(PieceTypeCode?)`. `ForName(string?)`: atalho que resolve o tipo pelo NOME usando a MESMA
+  convenção já estabelecida nesta base (primeiro segmento pontuado, `LayerName` + `PieceTypeCode.TryParse` —
+  o exato código de `PieceTypeRenameService.RenameSelectedObjects`, não uma heurística nova).
+- **Decisão em aberto, deixada explícita de propósito**: o motor (`NestRotations`) nunca decide COMO
+  descobrir o tipo de uma peça — só recebe um `Func<string, Rotations?>` já resolvido. A única fonte de tipo
+  hoje nesta base é o NOME (convenção `TIPO.resto`, a mesma de "Alterar Tipo de Peça"). Se "sem depender do
+  nome" do roadmap significa que uma marcação por TIPO precisa de uma propriedade própria na peça
+  (independente do nome, como `NestRotationService`/`StandardSizeService` já fazem para outras coisas), falta
+  decidir: um botão/menu novo "Marcar tipo da peça" (duplicaria o já existente "Alterar Tipo de Peça", que é
+  por nome) ou reaproveitar o tipo já existente no nome mesmo (contradizendo a frase do roadmap, mas evitando
+  um segundo conceito de "tipo" divergente no mesmo app)? Não escolhi por conta própria — qualquer um dos dois
+  é uma troca de poucas linhas no HOST (`NestingService`, que ainda não foi tocado), nunca no motor.
+  **Resolvido pelo usuário em 2026-11-17 (ver §96): marcação nova por propriedade, independente do nome.**
+- **Também não feito, à espera da decisão acima**: tela/edição do perfil (onde o usuário associa tipo →
+  giro), persistência (`NestingProfile`/`NestingProfileStore`) e o fio entre `NestingService.ReadItems`/
+  `ReadContours` e `PieceTypeRotationProfile.ForName` — hoje nada chama `byPieceType`, então o comportamento
+  de produção é idêntico ao de antes desta entrega. **Ainda pendente após §96** — só a identificação do tipo
+  foi resolvida, não a tela de perfil nem o fio até `NestingService`.
+- **Testes**: `NestRotationTests` +5 (`Effective_WithPieceType_FallsBetweenPieceAndFabric` — Theory com 4
+  casos, `Resolve_WithPieceTypeLookup_OnlyAppliesToPiecesWithoutTheirOwnMarking`,
+  `PieceTypeRotationProfile_ForName_UsesTheSameNamingConventionAsPieceTypeRenameService`,
+  `PieceTypeRotationProfile_ClearRemovesTheEntry`). Suíte completa 453/453 (net8.0) + 936/936 (net48). Nada
+  pra testar no Corel ainda — não há UI nem chamador de produção.
+
+## 96. Marcação do tipo de peça por propriedade — resolve o "sem depender do nome" da §95
+
+Pergunta feita ao usuário (AskUserQuestion, 2026-11-17): como identificar o tipo de peça pra escolher o giro
+padrão por tipo (§95), já que `ForName` dependia do nome e o roadmap mestre pede explicitamente o contrário.
+Resposta: marcação nova, por propriedade, no mesmo molde de `NestRotationService`/`StandardSizeService` —
+convivendo com "Alterar Tipo de Peça" (`PieceTypeRenameService`), que continua só renomeando.
+
+- **`PieceTypeMarkingService`** (`Outputs/Tools`, novo): `Apply`/`Toggle`/`Read`/`InspectSelection`, idêntico
+  ao molde de `NestRotationService`. Propriedade própria `PXTOOLBOX_PIECE_TYPE` (ID 0), guarda o
+  `PieceTypeCode.Code` como STRING (ex.: "CAM1") — nunca lê nem escreve o nome do objeto. Valor desconhecido
+  (versão futura, edição manual) = sem tipo marcado, nunca inventa um tipo.
+- **Resolve a tensão da §95 de verdade, não por atalho**: `PieceTypeRotationProfile.For(PieceTypeCode?)` já
+  aceita um `PieceTypeCode` direto — `PieceTypeRotationProfile.For(PieceTypeMarkingService.Read(shape))`
+  identifica o tipo sem olhar pra string do nome em nenhum momento (conferido por teste de ponta a ponta,
+  `ResolvesThroughPieceTypeRotationProfile_WithoutEverLookingAtTheName`, com um nome que não segue convenção
+  nenhuma). `ForName` (§95) continua existindo, só não é mais o caminho recomendado para esta função.
+- **UI** (`ControlUI.xaml`, seção "Tipo de peça"): 6 botões de alternar (igual ao giro por peça — ativo/misto/
+  clique de novo desliga), um por `PieceTypeCode` (Cam1/Cam2/Reg1/Col1/Cal1/Sho1), numa subseção nova
+  "Marcar tipo de peça (grava na peça, nunca no nome)", separada da renomeação acima. Handlers em
+  `ControlUI.TipoDePeca.cs` (`OnMarkPieceType*` → `SetPieceTypeMark` → `_pieceTypeMarking.Toggle`); estado dos
+  botões em `ControlUI.xaml.cs` (`UpdateSisboltMarkingButtonStates`, bloco `MarkingState`/6×`ShowSelectionState`
+  novos, chamado junto com giro/SISBolt — sem polling, só em connect/seleção/depois de cada operação).
+- **Catálogo e manual** (regra permanente do `AGENTS.md`): 6 entradas novas em `PanelToolCatalog`
+  (`tools.piece-type.mark.cam1..sho1`, ícones únicos CM1/CM2/RG1/CL1/CA1/SH1) e 6 entradas em
+  `user-manual.json`. `PanelFavoritesListTests.Catalog_KeepsDev50IdsFirst_CoversEveryToolButton_AndIdsAreUnique`
+  atualizado de 90 para 96 ferramentas.
+- **O que isto NÃO faz ainda**: não cria a tela de perfil (tipo → giro padrão), não persiste esse perfil, e
+  não liga `NestingWindow`/`NestingService` ao `byPieceType` — os dois call sites de `NestRotations.Resolve`
+  em `NestingWindow.xaml.cs` (linhas ~513 e ~678) continuam sem esse parâmetro. Isso fica para uma entrega
+  separada (precisa de UI própria de configuração, com smoke test real), não decidida nem pedida ainda.
+- **Testes**: novo arquivo `PieceTypeMarkingServiceTests.cs`, 13 testes (Apply/Toggle/InspectSelection, leitura
+  insensível a maiúsculas, valor desconhecido, propriedade que falha, e a ponta a ponta com
+  `PieceTypeRotationProfile` sem olhar o nome). Suíte completa 466/466 (net8.0) + 949/949 (net48). **Nenhum
+  smoke test real no Corel** — ver `docs/mvp-smoke-test.md` (pendência nova).
+
+## 97. Giro por tipo de peça — fio completo até "Encaixar peças" (fecha a §95)
+
+Continuação direta da §96: liga o motor (§95) e a marcação por propriedade (§96) ao `NestingWindow`, que até
+aqui nunca passava `byPieceType` a `NestRotations.Resolve`. Pedido do usuário ("continua") depois da §96, sem
+elaboração — decisão de escopo: fechar o fio inteiro (leitura → perfil → UI → aplicação), não só preparar mais
+uma camada solta.
+
+- **`NestingService.ReadPieceTypes(ICorelSelection)`** (novo, Outputs): tipo de cada peça da seleção
+  (`PieceTypeMarkingService.Read`), por NOME — a mesma chave de `ReadItems`. Nunca olha o nome do objeto.
+- **`NestingSelection.PieceTypes`** (novo, opcional): carrega esse dicionário da leitura até a janela.
+  `ControlUI.Montagem.ReadNestingSelection` passa a chamar `_nesting.ReadPieceTypes(selection)`. Null (ex.:
+  testes antigos que não passam esse parâmetro) = comportamento idêntico a antes — a camada de tipo fica
+  indisponível, nunca quebra.
+- **`NestingProfile.PieceTypeRotations`** (novo, `Dictionary<string, NestingProfileRotation>`): giro por tipo
+  dentro do PERFIL salvo do encaixe (mesmo lugar de `Rotation`/`RotationLimit` — é o tecido que decide, não uma
+  preferência global). Tipo sem entrada = cai pro padrão do tecido. Persistido em `NestingProfileStore`
+  (`pieceTypeRotations`, chave = `PieceTypeCode.Code`); JSON antigo sem o campo = dicionário vazio, nenhuma
+  mudança de comportamento.
+- **UI (`NestingWindow.xaml`)**: `Expander` novo "Giro por tipo de peça (opcional)", recolhido por padrão,
+  dentro do grupo de giro — 6 `ComboBox` (um por `PieceTypeCode`, mesma ordem dos botões do painel), cada um
+  com "Usar o padrão do tecido" + os 4 giros. Lido direto da seleção ao vivo (`BuildPieceTypeProfile`), igual a
+  `ChosenRotations`/`ChosenLimit` — nunca precisa "Salvar perfil" antes de calcular.
+- **Precedência preservada**: `ByPieceType()` só constrói o delegate quando `_selection.PieceTypes != null`;
+  `NestRotations.Resolve` só consulta o tipo quando a peça não tem marcação própria (igual §95/§96) — giro por
+  tipo nunca entra na lista de "limitado" nem na linha "Giro próprio" do relatório (só marcação própria entra
+  ali, decisão já tomada na §95).
+- **Testes**: `PieceTypeRotation_AppliesOnlyWithoutOwnMarking_AndRespectsTheFabricLimit` (`NestingWindowTests`,
+  janela real em thread STA): peça sem marcação própria usa o giro do tipo dela; peça com marcação própria
+  ignora o tipo; o máximo do tecido corta o giro por tipo também; perfil salvo/recarregado volta ao mesmo
+  combo. `Store_RoundTripsPieceTypeRotations_AndOldProfilesStayEmpty` (`NestingProfileTests`): JSON ida e
+  volta, perfil antigo sem o campo fica com dicionário vazio. Suíte completa 466/466 (net8.0) + 951/951
+  (net48).
+- **Nenhum smoke test real no Corel** — a combinação completa (marcar tipo no painel → abrir "Encaixar
+  peças" → escolher o giro do tipo → calcular → aplicar) nunca foi testada numa sessão real do CorelDRAW. Ver
+  `docs/mvp-smoke-test.md`, §4bg (ampliada) para o roteiro.
+
+## 98. Cobertura de teste pra grupos no encaixe pelo contorno (casos extremos, roadmap mestre, ordem 1)
+
+Pedido do usuário ("continua") depois da §97. Auditoria do item "verificar casos extremos: grupos, camadas
+ocultas, objetos complexos..." do roadmap mestre: `NestingService.ReadContours`/`Collect` já tratava grupo
+dentro de grupo (recursão), grupo vazio e grupo maior que `MaximumOutlineObjects` (fallback pra caixa, sem
+travar nem lançar excessão) — só que **nenhum teste cobria nenhum dos três** antes de hoje. Zero mudança de
+comportamento: só a lacuna de teste foi fechada.
+
+- **`ReadContours_NestedGroups_SumsEveryLevel`**: grupo com um subgrupo dentro — confirma que os objetos do
+  subgrupo entram na soma (3 anéis: 1 direto + 2 do subgrupo).
+- **`ReadContours_EmptyGroup_FallsBackToTheBox`**: grupo sem filhos (ex.: todo o conteúdo foi apagado) — cai
+  pela caixa da peça, não vira peça fantasma nem erro.
+- **`ReadContours_GroupOverTheObjectBudget_FallsBackToTheBox_InsteadOfHangingOrThrowing`**: grupo com
+  `MaximumOutlineObjects + 1` objetos — cai pela caixa, confirmando a proteção contra grupos gigantescos
+  travando a leitura pelo COM (o teste em si roda instantâneo, por ser tudo em memória — não mede o custo
+  real do COM, só confirma que o CORTE acontece no número certo).
+- **Decisão NÃO tomada (fora de escopo aqui)**: "camadas ocultas" dentro de um grupo — hoje `Collect` soma
+  TODO filho de um grupo selecionado, sem checar `Shape.Visible`. Mudar isso seria uma mudança de
+  COMPORTAMENTO real (não só cobertura), e exigiria decidir se isso é o que o usuário quer — não assumido por
+  conta própria. "Medir desempenho com arquivos pesados" (mesmo item do roadmap) também não foi feito: exige
+  medição real no Corel, não simulável com fakes em memória.
+- **Testes**: +3 em `ContourNestingServiceTests`. Suíte completa 469/469 (net8.0) + 954/954 (net48). Nenhum
+  código de produção mudou.
+
+## 99. Cobertura de teste pra grupo vazio em "Resetar ângulo"
+
+Mesmo padrão da §98, achado por uma busca dirigida (agente em paralelo, "continua" sem mais pedidos do
+usuário) por comportamento documentado sem teste em todo `src/PXToolBox.Outputs/Tools` fora de Nesting.
+`RotationResetService` tem uma guarda explícita nos dois caminhos de grupo — `ResetChildrenInPlace`
+(`~267`, grupo em 0°) e `RebuildRotatedGroup` (`~288`, grupo girado) — pra grupo sem filho nenhum (ex.: todo
+o conteúdo foi apagado por fora, sobrando um grupo vazio): `Failures.Add("...: grupo vazio ou ilegível")` e
+`Outcome.Failed`, nunca excessão nem "nada mudou" silencioso. **Nenhum dos 13 testes existentes de
+`RotationResetServiceTests` cobria isso.**
+
+- **`EmptyGroupAtZero_FailsExplicitly_InsteadOfCrashingOrSilentlyDoingNothing`** e
+  **`EmptyRotatedGroup_FailsExplicitly_InsteadOfCrashingOrSilentlyDoingNothing`**: selecionam um grupo vazio
+  (0° e girado, respectivamente) e confirmam `OperationStatus.ExecutionFailed`, a mensagem exata e que o
+  grupo original não é apagado/alterado.
+- **Outro candidato considerado e descartado**: `MoldDuplicationService.cs` (`copyPiece ??=
+  copyLasers.FirstOrDefault(); if (copyPiece == null) continue;`) — investiguei se é alcançável: como
+  `MoldPieceRecognizer.Recognize` só escolhe um filho DIRETO do grupo original e `Duplicate()` preserva nome
+  de cada filho exatamente, a cópia sempre tem um filho com o mesmo nome da peça original — o fallback
+  parece defensivo contra uma peculiaridade real do `Shape.Duplicate()` do Corel (não reproduzível com
+  `FakeShape`, que copia nomes fielmente), não um caso testável com fakes sem forçar um cenário artificial.
+  Não escrevi teste pra não "esticar" uma lacuna fraca.
+- **Testes**: +2 em `RotationResetServiceTests`. Suíte completa 471/471 (net8.0) + 956/956 (net48). Nenhum
+  código de produção mudou.
+
+## 100. Cobertura de teste pra "Dividir em partes (Slice)": miniatura com largura/altura zero e arte mais alta que larga
+
+Terceiro candidato da mesma busca da §98/§99 (agente em paralelo), investigado diretamente: a busca tinha
+avaliado `SliceThumbnailService` como valor mais baixo, mas ele tinha os mesmos dois tipos de lacuna —
+comportamento já escrito e documentado, nunca exercitado por teste. `Read` (linha ~38) tem uma guarda
+`if (!(width > 0) || !(height > 0))` pra quando a seleção tem objeto(s) mas a caixa não tem largura ou
+altura (ex.: uma linha reta vertical) — nenhum teste cobria essa mensagem, só o caso "seleção vazia"
+(`Count == 0`). Além disso, a fórmula de escala (`scale = LongestSidePixels / Math.Max(width, height)`,
+linha ~41) só tinha teste pro lado "mais largo que alto" (`Math.Max` escolhe `width`); o lado "mais alto que
+largo" (`Math.Max` escolhe `height`) nunca foi exercitado.
+
+- **`ZeroWidthOrHeight_Explains_WithoutExportingAnything`**: seleção com um objeto de largura 0 — confirma a
+  mensagem exata e que `ExportSelectionPng` nunca é chamado.
+- **`TallerThanWide_ScalesByHeight_KeepingTheLongestSideAt600Pixels`**: arte 50 × 200 mm — confirma que o
+  pedido de exportação sai em 150 × 600 pixels (lado maior sempre 600).
+- **Testes**: +2 em `SliceThumbnailServiceTests` (6 no total). Suíte completa 473/473 (net8.0) + 958/958
+  (net48). Nenhum código de produção mudou.
+
+## 101. Distância entre peças do encaixe, a partir do contorno aplicado (não só do caminho interno)
+
+Relato do usuário (prints em `Referência/`, comparados com os macros originais em
+`Referência/Macros/modulos/Utilidades.bas`): a peça pode ter um contorno aplicado — `Shape.Outline`, como
+a linha de corte a laser de `AplicaContornoLaser`/`ContornoRetinho` (`cdrOutlineJustificationOutside`, bem
+pra fora do caminho) ou o laser de `MoldDefineService` (`ShapeOutline(..., inside: false)` →
+`cdrOutlineJustificationMiddle`, metade pra fora) — que se estende visivelmente além do caminho que
+`ICorelShape.ReadOutline()`/`Shape.DisplayCurve` lê. Nem o encaixe pela caixa (`RectangleNester`, pelo
+`SizeWidth`/`SizeHeight`) nem pelo contorno real (`ContourNester`, pelo `Mask` da silhueta) nunca contavam
+essa faixa: a "Distância entre as peças" pedida valia só entre os caminhos internos, então duas peças com
+contorno visível podiam ficar com as bordas reais mais perto do que o pedido — ou coladas — mesmo com o
+encaixe "conferido" (`ContourNester.Verify` só olha os caminhos, nunca o contorno aplicado).
+
+- **`ICorelShape.ReadOutlineOutwardMillimeters()`** (nova, ao lado de `SetOutline`/`RemoveOutline`, que só
+  escreviam): a espessura inteira do contorno aplicado neste objeto, em mm, com justificação "Fora"; metade
+  com "Centralizado"; 0 com "Por dentro" ou sem contorno algum. `CorelShapeAdapter` lê `Shape.Outline.Width`/
+  `.Justification`/`.Type` (qualquer falha vira 0 — nunca atrapalha o encaixe); `FakeShape` ganha a
+  propriedade direta `OutlineOutwardMillimeters` para os testes simularem qualquer dos três casos (inclusive
+  "Fora", que `ShapeOutline`/`SetOutline` do PX não conseguem produzir sozinhos).
+- **`NestingService.ReadOutwardMarginMm(selection)`** (nova): o maior valor de `ReadOutlineOutwardMillimeters`
+  entre todos os objetos da seleção e de dentro dos grupos dela — mesma recursão de `Collect` (conteúdo de
+  PowerClip não entra). `ReadContours` já guarda esse valor em `ContourReading.OutwardMarginMm`;
+  `ControlUI.Montagem.ReadNestingSelection` guarda o mesmo valor em `NestingSelection.OutwardMarginMm` pra o
+  encaixe pela caixa.
+- **`NestingWindow.xaml.cs`**: nos dois lugares onde a distância é lida do campo (`UpdatePlan`/
+  `CalculateContour`), `spacing` ganha `+ 2 × OutwardMarginMm` antes de qualquer chamada a
+  `RectangleNester.Nest`/`ContourNester.Nest`/`NestAreas.*`/`ContourNester.Verify` — um lugar só, automático e
+  silencioso (decisão do usuário: não precisa aparecer no relatório nem ter um botão pra desligar). O ×2
+  cobre o pior par de peças vizinhas (cada uma pode contribuir sua própria extensão); como normalmente todas
+  as peças de um lote usam o mesmo contorno, isso raramente desperdiça espaço de verdade.
+- **Manual**: nota nova em `assembly.nesting-rect` explicando a soma automática.
+- **Testes**: `NestingServiceTests.ReadOutwardMarginMm_*` (grupo, PowerClip excluído, zero sem contorno),
+  `ContourNestingServiceTests.ReadContours_CarriesTheOutwardMargin_*`, e
+  `NestingWindowTests.BoxMode_SpacingCountsTheOutwardMargin_*` (ponta a ponta: confere o X da 2ª peça
+  encaixada). Suíte completa 476/476 (net8.0) + 962/962 (net48). Comportamento mudado nos dois encaixes
+  (pela caixa e pelo contorno real) — decisão do usuário, não um gap de teste silencioso.
+
+## 102. Cobertura de teste pra "Agrupar Interseção" com mais de um conjunto sobreposto na página
+
+Auditoria dos serviços ainda não revisados neste segmento (`IntersectGroupService.cs` e vizinhos fora de
+Nesting/Mold). `GroupOverlapping` (`IntersectGroupService.cs:53`) percorre a página INTEIRA com um laço
+`for` que continua depois de formar cada grupo (`used[]` marca só os objetos já agrupados, nunca para no
+primeiro par encontrado) — é assim que a ferramenta lida com vários conjuntos sobrepostos na mesma página,
+documentado no próprio comentário da classe ("para cada par..."/"se um conjunto foi formado..."). Os 4
+testes existentes em `IntersectGroupServiceTests` sempre tinham só UM conjunto na página (`result.Value`
+sempre `1`) — nunca confirmavam que um segundo conjunto, em outro lugar da página, vira um SEGUNDO grupo
+separado (e não, por exemplo, todos os objetos virando um grupo só, ou o segundo conjunto sendo ignorado).
+
+- **`GroupOverlapping_FormsOneGroupPerOverlappingSet_WhenThePageHasSeveral`**: dois pares de duplicatas
+  exatas, em posições bem separadas (centro (0,0) e (100,100)); confirma `groupsCreated == 2` e que a
+  camada fica só com os 2 grupos (nenhum objeto solto, cada grupo com exatamente os 2 objetos do seu par —
+  nunca misturados).
+- **Testes**: +1 em `IntersectGroupServiceTests` (5 no total). Suíte completa 477/477 (net8.0) + 963/963
+  (net48). Nenhum código de produção mudou.
+
+## 103. Botão "esbranquiçado" ao passar o mouse/focar/pressionar, em janelas sem Template próprio
+
+Relato do usuário (print em `Referência/`): em "Encaixar peças", o botão "Calcular encaixe" (sob o mouse, com
+a dica aberta) aparecia com um realce claro por cima do fundo escuro — ilegível. Causa: a `Style
+TargetType="Button"` dessas janelas só definia `Background`/`Foreground`/`BorderBrush` por `Setter`, sem
+substituir o `Template` do Button — então o chrome PADRÃO do WPF (tema do sistema) continua desenhando o
+PRÓPRIO realce de `IsMouseOver`/`IsPressed`/foco por cima, ignorando as cores escolhidas (um gradiente claro,
+pensado para o tema claro do Windows). `ControlUI.xaml` (o painel principal) e várias janelas (ex.:
+`CaptureChecklistWindow.xaml`, `ClassicWorkspaceWindow.xaml`, `MoldValidationWindow.xaml`) já tinham o
+`Template` próprio (`Border` + `ContentPresenter`, com gatilhos de `IsMouseOver`/`IsPressed`/`IsEnabled`
+desenhando o realce nas CORES do app) — o usuário pediu pra conferir se mais alguma janela tinha o mesmo
+problema.
+
+- **Sem `Template` próprio (afetadas)**: `NestingWindow.xaml`, `Slicing/SlicePreviewWindow.xaml`,
+  `Diagnostics/ShapeInspectorWindow.xaml`, `ListForgeIntegrated/ComparisonWindow.xaml`,
+  `ListForgeIntegrated/ProcessingHistoryWindow.xaml` — mesmo defeito, cada uma ganhou o mesmo `Template`
+  (Border+ContentPresenter, `IsMouseOver` → borda de acento, `IsPressed` → fundo mais escuro, `IsEnabled`
+  falso → opacidade 0,45), usando os recursos (`StaticResource Px.*` ou hex direto) que cada janela já tinha.
+- **Sem NENHUM `Style` de Button (pior ainda: cada botão com `Background`/`Foreground` só por instância,
+  sem template nenhum)**: `Diagnostics/PageCaptureReportWindow.xaml`,
+  `ListForgeIntegrated/ProcessingPreviewWindow.xaml` — ganharam um `Style` implícito só com o `Template`
+  (sem `Background`/`Foreground` próprios: continuam vindo de cada `<Button>`, por `TemplateBinding`).
+- **Não precisou mudar**: `ControlUI.xaml`, `CaptureChecklistWindow.xaml`, `ClassicWorkspaceWindow.xaml`,
+  `UserManualWindow.xaml`, `MoldValidationWindow.xaml`, `PanelCustomizationWindow.xaml`,
+  `ReleaseNotesWindow.xaml` — já tinham o `Template` próprio.
+- Mudança só visual (nenhum comportamento, nenhum nome de controle, nenhum teste de lógica mudou);
+  `NestingWindowTests`/suíte completa confirmam que nada quebrou: 477/477 (net8.0) + 963/963 (net48).
+  Conferência visual real no Corel ainda pendente (não dá pra automatizar: é sobre a cor renderizada).
+
+## 104. Correção da §101: a margem do contorno não era lida dentro de PowerClip
+
+A §101 (margem do contorno aplicado somada à distância do encaixe) tinha um bug real num caso de uso
+concreto do Cadastro de moldes: `ReadOutwardMarginMm`/`OutwardMargin` usava a MESMA recursão de `Collect`
+(nunca entra em PowerClip — correto para ler a FORMA/contorno, já que o conteúdo recortado não é a peça
+inteira), mas pra ler a ESPESSURA de um contorno aplicado isso é errado — o laser do Cadastro de moldes
+(`MoldDefineService`, o objeto renomeado `"x"` por `AplicarEstiloLaser`/`MoldDefineService.Apply`) fica como
+**conteúdo recortado dentro do PowerClip da peça** (ex.: o grupo `"FrenteRag"` no caso real do usuário), não
+como filho comum do grupo. Resultado: `ReadOutwardMarginMm` devolvia 0 pra essa peça, a correção da §101
+nunca entrava em ação, e a distância real entre as bordas de corte (as linhas do contorno "Fora") ficava bem
+menor que a pedida — só não voltou a "colar" de vez por causa da folga de arredondamento da grade (§101/
+"Precisão do contorno").
+
+Descoberto por depuração direta com o usuário: prints comparando PX × eCut com a mesma distância (12 mm)
+davam números bem diferentes nas bordas pretas (9,5 mm medidos no PX); dois testes diretos no código
+(`ContourNester.Nest` com peças simples e com dimensões "tortas") prepararam o terreno confirmando que (a) o
+algoritmo de encaixe respeita a distância pedida à risca e (b) o arredondamento da grade só pode dar MAIS
+distância, nunca menos — eliminando as duas causas mais prováveis e sobrando a detecção do contorno como
+suspeita; o painel "Objetos" do Corel confirmou "x" dentro do PowerClip "FrenteRag".
+
+- **`NestingService.OutwardMargin`**: agora desce em `shape.Shapes` (grupo) E em `shape.PowerClipShapes`
+  (PowerClip) — as duas, não mais excludentes como em `Collect`. Só a espessura do contorno importa aqui,
+  nunca a forma, então entrar no PowerClip é seguro (não arrisca contar uma área maior que a peça real).
+- **Diagnóstico permanente no relatório**: nova linha "Contorno aplicado: X mm somados à distância (de cada
+  lado)." quando `OutwardMarginMm > 0`, nos dois encaixes (pela caixa e pelo contorno real), em todas as
+  variações (área única, várias áreas, rolo em folhas) — pra confirmar visualmente, sem precisar de
+  depuração, que a margem está sendo detectada. `NestingWindow.xaml.cs`: `OutwardMarginLine`.
+- **Teste**: `ReadOutwardMarginMm_IsTheLargestOutlineFound_InsideGroupsAndPowerClips` reescrito (antes
+  confirmava a EXCLUSÃO do PowerClip, que era exatamente o bug) — agora com o laser dentro de um PowerClip
+  nomeado como no caso real (`"FrenteRag"` → conteúdo `"x"`), confirmando que a margem agora é encontrada.
+- **Testes**: suíte completa 477/477 (net8.0) + 963/963 (net48). Smoke real da §4bh de
+  `docs/mvp-smoke-test.md` (distância entre peças) ainda é o jeito de confirmar com um documento real.
+
+## 105. "Giro por tipo de peça" ilegível: mesmo defeito da §103, num Expander
+
+Relato do usuário, achado testando a correção da §104 num arquivo real: o texto do cabeçalho do
+`Expander` "Giro por tipo de peça (opcional)" aparecia preto sobre o fundo escuro de `NestingWindow.xaml`
+— mesma causa da §103 (chrome padrão do WPF, agora para `Expander` em vez de `Button`): a janela nunca
+tinha um `Style TargetType="Expander"` próprio, então o cabeçalho usava o `ToggleButton`/texto do tema
+claro do sistema. Varrido todo o host por `<Expander` — só esse arquivo estava sem o `Template` (`ControlUI.
+xaml` e `ClassicWorkspaceWindow.xaml` já tinham o deles).
+
+- `NestingWindow.xaml` ganhou o mesmo `Style TargetType="Expander"` de `ControlUI.xaml` (seta de acento,
+  cabeçalho com `Foreground="#E4E4E6"` explícito), com as cores hex da janela em vez de `StaticResource
+  Px.*` (ela não declara esses recursos).
+- Só mudança visual. Suíte completa 477/477 (net8.0) + 963/963 (net48).
+
+## 106. "Precisão do contorno" saiu da janela — sempre fina, valor fixo decidido com teste real
+
+Pedido do usuário, depois de debater a folga de distância das §101/104: tirar o campo "Precisão do contorno
+(mm)" (o tamanho do quadradinho da grade do "Pelo contorno real") da janela, sempre usando um valor bem
+fino, em vez de pedir pro usuário escolher. Primeira tentativa, 1 mm — **provado impraticável por um teste
+automatizado real**: `ContourMode_CalculatesOnlyOnTheButton_...` (`NestingWindowTests.cs`) usa duas peças em
+L de 1000 × 1000 mm (bem realista pra uma peça de costura/corte) e **travou/estourou o tempo** a 1 mm (grade
+de ~1 milhão de quadradinhos por peça) — nunca teria passado batido se eu só tivesse confiado na decisão sem
+rodar a suíte. Com 2 mm, o mesmo teste passa em ~11s (era quase instantâneo a 5mm) e a suíte completa sobe
+de ~12s pra ~17s — mais lento, mas funcional.
+
+- **`NestingWindow.xaml`**: campo "Precisão do contorno (mm)" removido (`TextBlock`+`TextBox` "ContourCell").
+- **`NestingWindow.xaml.cs`**: `ContourCellMm = 2` (constante fixa, documentada); removida a leitura do
+  campo, a entrada na lista de campos que recalculam ao digitar, e o `IsEnabled` dela.
+- **`NestingProfile.cs`/`NestingProfileStore.cs`**: propriedade e chave JSON `ContourCell`/`contourCellMm`
+  removidas — perfis antigos que tinham esse campo simplesmente o ignoram ao carregar (mesmo padrão de
+  "perfis antigos ficam sem [recurso novo]" já usado nesta janela).
+- **Manual**: passo e nota de `assembly.nesting-rect` atualizados (não menciona mais o campo).
+- **Impacto real, pra quem for mexer de novo**: 2mm é ~6× mais quadradinhos que os 5mm do padrão antigo.
+  O teste real do usuário (90 peças, 2 folhas) levou 4,7s a 5mm — em produção, pode passar a levar bem mais
+  com peças grandes ou muitas peças. Não tem mais como ajustar isso pela UI; se isso virar problema real
+  (travar ou demorar demais em arquivos grandes), a solução é reconsiderar — talvez uma grade adaptativa ao
+  tamanho da peça, não necessariamente reabrir o campo pro usuário.
+- **Testes**: suíte completa 477/477 (net8.0) + 963/963 (net48).
+
+## 107. As duas seções de giro ("o que tentar" × "limite do tecido") renomeadas pra ficar menos parecidas
+
+Pedido do usuário: "Girar as peças (sem giro próprio)" e "O tecido aceita no máximo" ficam uma embaixo da
+outra na janela, com as mesmas 4 opções (giro) escritas de formas levemente diferentes em cada uma ("90°,
+180° e 270°" × "90° em 90°") — fácil de ler como duplicado/confuso à primeira vista, mesmo cada uma tendo
+seu próprio tooltip explicando a diferença (uma é o que TENTAR pras peças sem giro próprio; a outra é o
+LIMITE que vale pra todas, inclusive as com giro próprio marcado). Nenhuma mudança de comportamento — só
+texto, numeração (1./2.) e `FontWeight="SemiBold"` nos dois títulos pra virarem título de seção, não mais
+uma linha de texto comum.
+
+- `NestingWindow.xaml`: "Girar as peças (sem giro próprio)" → "1. O que tentar girar (peças sem giro próprio
+  marcado no painel)"; "O tecido aceita no máximo" → "2. Limite do tecido (vale para TODAS as peças, mesmo
+  com giro próprio marcado)". Os `RadioButton` e o que cada opção faz não mudaram — só os dois títulos.
+- A string do RELATÓRIO ("Giro próprio: ... O tecido aceita no máximo ...", `RotationLine()`) é outro texto,
+  escrito direto no código — não mudou (não é a label da UI, é a frase do resultado).
+- Manual (`assembly.nesting-rect`) e `docs/mvp-smoke-test.md` atualizados pra citar os novos títulos.
+- Testes: suíte completa 477/477 (net8.0) + 963/963 (net48) — nenhum teste olha o texto desses dois
+  `TextBlock`, só os nomes dos `RadioButton` (inalterados).
+
+## 108. "2. Limite do tecido" virou um toggle — desativado por padrão (sem limite)
+
+Pedido do usuário (2026-11-23), durante os testes manuais da §107: "Coloca o 2. Limite do tecido, como uma
+opção que ativa e desativa, as opções de giro só aparecem quando ela está ativa." Antes desta entrega, a
+seção sempre tinha uma das 4 opções marcada (padrão: "90° em 90°") — não existia "sem restrição nenhuma"
+exceto escolhendo manualmente "Não travar ângulo" (a mais permissiva das 4). Decisão do usuário sobre o
+padrão de uma janela nova (sem perfil salvo): **desativado** — ou seja, o padrão mudou de "até 90° em 90°"
+pra "sem limite nenhum".
+
+- `NestingWindow.xaml`: o `TextBlock` do título virou `CheckBox x:Name="LimitEnabled"` (mesmo texto, mesmo
+  `FontWeight="SemiBold"`); as 4 `RadioButton` (`LimitNone`/`LimitHalfTurn`/`LimitQuarterTurns`/
+  `LimitFreeAngle`, inalteradas) foram pra dentro de um `StackPanel x:Name="LimitOptions"
+  Visibility="Collapsed"` — só aparece com o toggle ativo.
+- `NestingWindow.xaml.cs`: `ChosenLimit` (a única leitura usada pelo encaixe pela caixa/contorno e pelos
+  relatórios) agora começa com `LimitEnabled.IsChecked != true ? ContourNester.Rotations.FreeAngle : (...)`
+  — desativado = `FreeAngle`, que já significava "sem limite nenhum" no código existente (reaproveitado,
+  não um valor novo). `OnLimitEnabledChanged`/`UpdateLimitOptionsVisibility` só mostram/escondem o painel;
+  o recálculo em si continua pelo `OnInputsChanged` já ligado (como as outras opções de giro).
+- Perfil (`NestingProfile.RotationLimitEnabled`, novo campo `bool`, padrão `true`) + `NestingProfileStore`
+  (`rotationLimitEnabled` no JSON). Perfil salvo ANTES desta entrega não tem essa chave — cai no padrão
+  `true` (preserva o comportamento de então: a restrição sempre valia). Só uma janela NOVA sem perfil
+  nenhum (`LoadLast()` retorna null, `FillFields` nem é chamado) usa o padrão desativado do XAML.
+- `docs/mvp-smoke-test.md`, §4bj (passo 5) e §4bf (passo 4/5) atualizados; manual (`assembly.nesting-rect`)
+  atualizado pra descrever o toggle. Testes: `NestingWindowTests` (2 métodos ajustados pra ligar o toggle
+  explicitamente onde dependiam do limite valer) e `NestingProfileTests` (round-trip com o campo novo +
+  retrocompatibilidade do perfil antigo). Suíte completa 477/477 (net8.0) + 963/963 (net48).
+
+## 109. Tamanho Padrão gravava 2,54× maior que o real — a suposição "Width/Height sempre em polegadas" era o próprio bug
+
+Pedido do usuário (2026-11-25): "tamanho padrão não funciona corretamente" (pendência registrada em
+17/11, sem repro até então — ver §101 e `docs/mvp-smoke-test.md`, pendência de 17/11 e novo roteiro
+4e-bis). Repro coletado por rodada de prints reais do Inspecionar Shape.Properties, não suposição:
+
+1. Objeto dentro de PowerClip, real ~5,77×10,50cm: `KEEP_DESIGN_SIZE` gravou 14,6521932/26,6704826
+   (exatamente 5,76858×2,54 e 10,50019×2,54 — Width/Height do relatório batiam com o objeto errado por
+   um fator exato de conversão, não um valor aleatório).
+2. Cópia do mesmo objeto, rotacionada, numa camada comum (`RESULT`, fora de PowerClip): mesmo Width/
+   Height, mesmo `KEEP_DESIGN_SIZE` — confirmado pelo usuário como esperado (é cópia, não um bug de
+   seleção/objeto errado).
+3. **Decisivo**: retângulo NOVO, desenhado direto no Corel, 10×10cm digitados na barra de
+   propriedades (nunca tocou PowerClip, documento com `Document.Unit` = centímetro) — Width/Height do
+   relatório saiu **10/10**, não 3,937/3,937 (que seria o valor em polegadas). `KEEP_DESIGN_SIZE`
+   gravou 25,4/25,4 — 2,54× maior que o real.
+
+Causa: `ICorelDocument.ConvertFromInches` (nome antigo) convertia com `cdrInch` FIXO como unidade de
+origem — baseado numa suposição ("Shape.Width/Height sempre em polegadas") registrada como "confirmada
+por evidência real" no §88/§90, mas na verdade nunca comparada contra um objeto cujo `Document.Unit`
+não fosse polegada. A evidência histórica (documentos em mm/cm onde ler `Document.Unit`/
+`Application.Unit` cru devolvia `cdrInch` mesmo com a régua mostrando outra coisa) continua válida —
+só provava que essas duas propriedades, lidas cruamente, não necessariamente refletem a régua; nunca
+provava que `Shape.Width` ignora `Document.Unit`. Nos documentos antigos, `Document.Unit` provavelmente
+ERA polegada de verdade (por isso bateu con `cdrInch` fixo) — só não batia com a régua, que é uma
+configuração separada no Corel. A unidade real de origem é `Document.Unit`, já tratada assim há mais
+tempo em `CorelUnits.FromMillimeters`/`ToMillimeters` (`host/.../Corel/CorelUnits.cs`, usada por
+Outline.Width) — só a conversão do Tamanho Padrão/Exportar imagem divergia, com `cdrInch` fixo.
+
+Isso também afetava silenciosamente "Exportar imagem em alta resolução" (`ImageExportService`, entregue
+na mesma rodada do dev.134): o cálculo de pixels (`largura_em_polegadas × DPI`) usava
+`ICorelShape.Width`/`Height` direto, assumindo que já vinham em polegadas — mesmo erro, mesma causa,
+nunca testado no Corel real antes deste repro.
+
+**Correção**: `ICorelDocument.ConvertFromInches(double inches)` → `ConvertFromDocumentUnit(double
+value)`, implementado como `Application.ConvertUnits(valor, Native.Unit, Rulers.HUnits)` (origem
+`Document.Unit`, não `cdrInch` fixo; destino continua Rulers.HUnits, nunca estava errado). Novo
+`ICorelDocument.ConvertToInches(double value)` (`ConvertUnits(valor, Native.Unit, cdrInch)`), usado por
+`ImageExportService.ExportUnits` em vez de `shape.Width`/`Height` direto. `StandardSizeService` e
+`ControlUI.Grid.cs` atualizados pro nome novo; `FakeDocument.ConvertFromInchesFunc` →
+`ConvertFromDocumentUnitFunc` + novo `ConvertToInchesFunc` (identidade por padrão nos dois — testes
+existentes que não simulavam conversão continuam passando sem alteração). Doc-comments de
+`ICorelDocument`, `StandardSizeService`, `CorelUnitMapping` e `CorelUnits` corrigidos — a afirmação
+antiga ("sempre polegadas") fica registrada como o próprio bug, não apagada.
+
+Verificação: revisão estática + compilação real (`PXToolBox.Outputs` e o host contra o VGCore v27
+instalado) + suíte completa automatizada (487/487 net8.0, pendente confirmação net48 nesta rodada) —
+nenhum smoke test novo dentro do Corel real feito por mim (regra do projeto); a correção se baseia nos
+3 repros reais que o usuário trouxe, não em automação própria. Falta ao usuário: confirmar no Corel real
+que o retângulo de 10×10cm (e, se possível, uma exportação real de imagem) agora grava/exporta o
+tamanho correto depois do próximo instalador Dev.

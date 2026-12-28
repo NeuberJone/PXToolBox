@@ -28,6 +28,7 @@ namespace PXToolBoxDev.PanelLayout
         public const string Favorites = "favorites";
         public const string Grid = "grid";
         public const string Assembly = "assembly";
+        public const string Validation = "validation";
         public const string Molds = "molds";
         public const string Codes = "codes";
         public const string Layers = "layers";
@@ -37,6 +38,7 @@ namespace PXToolBoxDev.PanelLayout
         public const string ToolsMeasures = "tools.measures";
         public const string Lists = "lists";
         public const string Production = "production";
+        public const string Settings = "settings";
         public const string Diagnostics = "diagnostics";
 
         public static IReadOnlyList<Section> All { get; } = new[]
@@ -47,6 +49,7 @@ namespace PXToolBoxDev.PanelLayout
             new Section(Favorites, "Favoritos"),
             new Section(Grid, "Grid"),
             new Section(Assembly, "Montagem"),
+            new Section(Validation, "Validação"),
             new Section(Molds, "Cadastro de moldes"),
             new Section(Codes, "Códigos"),
             new Section(Layers, "Camadas"),
@@ -56,6 +59,7 @@ namespace PXToolBoxDev.PanelLayout
             new Section(Output, "Preparação e saída"),
             new Section(Production, "Produção"),
             new Section(Lists, "Listas"),
+            new Section(Settings, "Configurações"),
             new Section(Diagnostics, "Diagnóstico"),
         };
 

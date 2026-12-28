@@ -76,6 +76,22 @@ namespace PXToolBox.Tests
         }
 
         [Fact]
+        public void Rotate_AnyAngle_UsesTrig_PreservesDistance_AndMatchesTheQuarterTurnsAtTheirAngles()
+        {
+            // Antes do giro livre (FreeAngle), ângulo fora de 0/90/180/270 devolvia o ponto sem girar — bug.
+            var p = ContourNester.Rotate(new NestPoint(1, 0), 45);
+            Assert.Equal(Math.Sqrt(2) / 2, p.X, 9);
+            Assert.Equal(-Math.Sqrt(2) / 2, p.Y, 9);
+
+            var q = ContourNester.Rotate(new NestPoint(3, 4), 37);
+            Assert.Equal(5.0, Math.Sqrt(q.X * q.X + q.Y * q.Y), 9);
+
+            // 90°/180°/270° exatos (sem ruído de ponto flutuante) continuam batendo com a versão geral.
+            var exact90 = ContourNester.Rotate(new NestPoint(5, -2), 90);
+            Assert.Equal((-2.0, -5.0), (exact90.X, exact90.Y));
+        }
+
+        [Fact]
         public void ManyShapes_KeepTheSpacing_StayInside_AndRepeatTheSameResult()
         {
             var random = new Random(11);

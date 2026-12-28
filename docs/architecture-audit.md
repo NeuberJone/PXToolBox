@@ -74,9 +74,9 @@ por uma biblioteca, e não pelo JSON).
 |-------|-----------|-------|---------------|-----------------------------|
 | **C1** ✔ dev.121 | Manifesto registra `dirty` (código não commitado) e o commit/estado do ListForge; `test-release` confere os campos. | Baixo (só script). | Reverter o commit. | Não |
 | **C2** ✔ dev.122 | Conversão de unidade num só lugar (`Corel/CorelUnits`); `ControlUI` chama esse helper. Teste automatizado só da fronteira (sem `ConvertUnits` fora de `Corel/`): a conversão em si é COM do Corel. | Baixo–médio: mexe em 20 pontos de medida (Grid, régua, distâncias). | Reverter o commit. | Sim: medidas da Régua, Grid e distâncias do encaixe |
-| **C3** | Dividir `ControlUI.xaml.cs` em `partial class` por seção (Saídas, Montagem, Moldes, Grid, Diagnóstico). Só move código, sem mudar lógica. | Baixo, mas o diff é grande. | Reverter o commit. | Sim: abrir o painel e um botão de cada seção |
-| **C4** | Organizar `Integrations/` em subpastas, **mantendo namespaces**, para não mudar tipos nem chaves de config. | Baixo. | Reverter o commit. | Sim: abrir as configurações do ListForge e do Nexor |
-| **C5** | Índice "decisão vigente por assunto" no topo de `ARCHITECTURE.md`, apontando para as seções. As seções continuam como estão. | Nenhum. | — | Não |
+| **C3** ✔ (sem versão dev numerada) | Dividir `ControlUI.xaml.cs` em `partial class` por seção (Saídas, Montagem, Moldes, Grid, Diagnóstico). Só move código, sem mudar lógica. | Baixo, mas o diff é grande. | Reverter o commit. | Sim: abrir o painel e um botão de cada seção — **pendente** |
+| **C4** ✔ (sem versão dev numerada) | Organizar `Integrations/` em subpastas, **mantendo namespaces**, para não mudar tipos nem chaves de config. | Baixo. | Reverter o commit. | Sim: abrir as configurações do ListForge e do Nexor — **pendente** |
+| **C5** ✔ | Índice "decisão vigente por assunto" no topo de `ARCHITECTURE.md`, apontando para as seções. As seções continuam como estão. | Nenhum. | — | Não |
 
 **Fora do plano, de propósito:** separar o host em vários projetos; criar projeto "Contracts" ou
 "Integration" sem um consumidor; mover arquivos de `Outputs/Tools`; trocar `ListForge.Core` de

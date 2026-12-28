@@ -265,6 +265,21 @@ namespace PXToolBoxDev.Corel
 
         public bool IsArtisticText => Native.Type == cdrShapeType.cdrTextShape && Native.Text.IsArtisticText;
 
+        public TextFontInfo? ReadTextFont()
+        {
+            if (!IsArtisticText) return null;
+            try
+            {
+                var story = Native.Text.Story;
+                var text = story.Text ?? "";
+                return new TextFontInfo(story.Font ?? "", story.Size, text.Length > 120 ? text.Substring(0, 120) : text);
+            }
+            catch (System.Runtime.InteropServices.COMException)
+            {
+                return null;
+            }
+        }
+
         public void ConvertToCurves() => Native.ConvertToCurves();
 
         public ICorelShape Duplicate() => new CorelShapeAdapter(Native.Duplicate(0, 0));
@@ -365,6 +380,38 @@ namespace PXToolBoxDev.Corel
                 return null;
             }
         }
+
+        /// <summary>Shape.Outline.Width/Justification: ver <see cref="ICorelShape.ReadOutlineOutwardMillimeters"/>.
+        /// Qualquer falha (sem contorno, Outline inacessível) vira 0 — nunca atrapalha o encaixe.</summary>
+        public double ReadOutlineOutwardMillimeters()
+        {
+            try
+            {
+                var outline = Native.Outline;
+                if (outline == null || outline.Type == cdrOutlineType.cdrNoOutline || outline.Width <= 0) return 0;
+                var widthMm = outline.Width / Native.Application.Millimeter();
+                return outline.Justification switch
+                {
+                    cdrOutlineJustification.cdrOutlineJustificationOutside => widthMm,
+                    cdrOutlineJustification.cdrOutlineJustificationMiddle => widthMm / 2,
+                    _ => 0,
+                };
+            }
+            catch (System.Exception)
+            {
+                return 0;
+            }
+        }
+
+        // Shape.ConvertToBitmapEx(Mode, Dithered, Transparent, Resolution, AntiAliasing, UseColorProfile,
+        // AlwaysOverprintBlack, OverprintBlackLimit) : Shape — assinatura conferida por reflexão no
+        // VGCore v27 instalado nesta máquina (não é automação ao vivo, só leitura de metadados do
+        // assembly). Devolve uma cópia nova (mesmo padrão de Duplicate/GroupAlone nesta classe) — quem
+        // chama decide se e quando apagar.
+        public ICorelShape ConvertToBitmapForExport(bool cmyk, bool transparentBackground, int dpi) =>
+            new CorelShapeAdapter(Native.ConvertToBitmapEx(
+                cmyk ? cdrImageType.cdrCMYKColorImage : cdrImageType.cdrRGBColorImage,
+                false, transparentBackground, dpi, cdrAntiAliasingType.cdrNormalAntiAliasing, true, false, 0));
 
         /// <summary>
         /// cdrShapeType (CorelDRAW 2026 / VGCore v27) não tem mais um valor distinto para

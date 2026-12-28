@@ -187,6 +187,7 @@ namespace PXToolBox.Tests
             public CurveGeometry? ReadCurveGeometry() => null;
             public int WriteCurveGeometry(CurveGeometry geometry) => 0;
             public bool IsArtisticText => false;
+            public TextFontInfo? ReadTextFont() => null;
             public void ConvertToCurves() { }
             public ICorelShape Duplicate() => throw new NotSupportedException();
             public IReadOnlyList<ShapePropertyEntry> ReadAllProperties() => new List<ShapePropertyEntry>();
@@ -201,6 +202,8 @@ namespace PXToolBox.Tests
             public void RemoveOutline() => throw new NotSupportedException();
             public void Rotate(double degrees) => throw new NotSupportedException();
             public IReadOnlyList<OutlineElement>? ReadOutline() => throw new NotSupportedException();
+            public double ReadOutlineOutwardMillimeters() => 0;
+            public ICorelShape ConvertToBitmapForExport(bool cmyk, bool transparentBackground, int dpi) => throw new NotSupportedException();
         }
     }
 }

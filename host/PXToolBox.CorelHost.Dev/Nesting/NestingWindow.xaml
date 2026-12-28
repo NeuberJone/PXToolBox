@@ -4,7 +4,7 @@
         Title="PX Tool Box DEV — Encaixar peças"
         Width="860" Height="720" MinWidth="660" MinHeight="560"
         WindowStartupLocation="CenterScreen" Background="#1E1E20" Foreground="#E4E4E6"
-        ShowInTaskbar="False"
+        ShowInTaskbar="True"
         Loaded="Window_Loaded" Closed="Window_Closed" Activated="Window_Activated">
     <!--
         "Encaixar peças": prévia pela caixa (Core/Nesting/RectangleNester, recalculada a cada campo) ou
@@ -27,12 +27,53 @@
             <Setter Property="BorderBrush" Value="#56565E" />
             <Setter Property="Padding" Value="6,4" />
         </Style>
+        <!-- Template próprio: sem ele, o chrome padrão do WPF pinta um realce claro ao passar o
+             mouse/focar/pressionar por cima do fundo escuro — ficava um botão "esbranquiçado"
+             (docs/ARCHITECTURE.md, 103). Mesmo padrão de ControlUI.xaml. -->
         <Style TargetType="Button">
             <Setter Property="Background" Value="#2E2E32" />
             <Setter Property="Foreground" Value="#E4E4E6" />
             <Setter Property="BorderBrush" Value="#56565E" />
             <Setter Property="Padding" Value="12,6" />
             <Setter Property="Margin" Value="0,8,8,0" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle">
+                <Setter.Value>
+                    <Style>
+                        <Setter Property="Control.Template">
+                            <Setter.Value>
+                                <ControlTemplate>
+                                    <Rectangle Margin="1" StrokeThickness="1.5" Stroke="#4DA3FF"
+                                               RadiusX="3" RadiusY="3" StrokeDashArray="1 1" />
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                </Setter.Value>
+            </Setter>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bg" Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="4" SnapsToDevicePixels="True">
+                            <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                               VerticalAlignment="Center" RecognizesAccessKey="True" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bg" Property="BorderBrush" Value="#4DA3FF" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bg" Property="Background" Value="#262629" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Bg" Property="Opacity" Value="0.45" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
         <Style TargetType="RadioButton">
             <Setter Property="Foreground" Value="#E4E4E6" />
@@ -41,6 +82,70 @@
         <Style TargetType="CheckBox">
             <Setter Property="Foreground" Value="#E4E4E6" />
             <Setter Property="Margin" Value="0,8,0,4" />
+        </Style>
+        <!-- Template próprio: sem ele, o cabeçalho do Expander padrão do WPF usa o texto preto do tema
+             claro do sistema — ilegível no fundo escuro ("Giro por tipo de peça", docs/ARCHITECTURE.md,
+             105). Mesmo padrão de ControlUI.xaml. -->
+        <Style TargetType="Expander">
+            <Setter Property="Margin" Value="0,0,0,6" />
+            <Setter Property="Background" Value="#2E2E32" />
+            <Setter Property="BorderBrush" Value="#56565E" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Expander">
+                        <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="5">
+                            <DockPanel>
+                                <ToggleButton x:Name="Toggle" DockPanel.Dock="Top" Cursor="Hand"
+                                              IsChecked="{Binding IsExpanded, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}"
+                                              Focusable="True">
+                                    <ToggleButton.Template>
+                                        <ControlTemplate TargetType="ToggleButton">
+                                            <Border Background="Transparent" Padding="8,6,8,6">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="*" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <Path x:Name="Arrow" Grid.Column="0" Width="8" Height="8" Margin="0,0,6,0"
+                                                          Stretch="Uniform" Fill="#4DA3FF"
+                                                          Data="M 0 0 L 4 4 L 8 0 Z" VerticalAlignment="Center"
+                                                          RenderTransformOrigin="0.5,0.5">
+                                                        <Path.RenderTransform>
+                                                            <RotateTransform Angle="-90" />
+                                                        </Path.RenderTransform>
+                                                    </Path>
+                                                    <ContentPresenter Grid.Column="1" Content="{TemplateBinding Content}"
+                                                                       VerticalAlignment="Center" />
+                                                </Grid>
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsChecked" Value="True">
+                                                    <Setter TargetName="Arrow" Property="RenderTransform">
+                                                        <Setter.Value>
+                                                            <RotateTransform Angle="0" />
+                                                        </Setter.Value>
+                                                    </Setter>
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </ToggleButton.Template>
+                                    <TextBlock Text="{Binding Header, RelativeSource={RelativeSource TemplatedParent}}"
+                                               FontWeight="SemiBold" FontSize="12" Foreground="#E4E4E6" />
+                                </ToggleButton>
+                                <ContentPresenter x:Name="Content" DockPanel.Dock="Bottom" Margin="8,0,8,8"
+                                                   Visibility="Collapsed" />
+                            </DockPanel>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsExpanded" Value="True">
+                                <Setter TargetName="Content" Property="Visibility" Value="Visible" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
     </Window.Resources>
     <Grid Margin="14">
@@ -131,22 +236,78 @@
                                  ToolTip="Cada peça ocupa o retângulo em volta dela. A prévia acompanha os campos." />
                     <RadioButton x:Name="ContourMethod" GroupName="Method" Content="Pelo contorno real"
                                  ToolTip="Usa o formato de cada peça: recortes e furos ficam livres para outras peças. Calcula só no botão “Calcular encaixe”." />
-                    <TextBlock Text="Precisão do contorno (mm)" />
-                    <TextBox x:Name="ContourCell" Text="5"
-                             ToolTip="Tamanho do quadradinho da grade usada no cálculo (0,5 a 50 mm). Menor = encaixe mais justo e mais lento. A distância pedida é sempre respeitada." />
-                    <TextBlock Text="Girar as peças (sem giro próprio)" Margin="0,12,0,0"
+                    <TextBlock Text="1. O que tentar girar (peças sem giro próprio marcado no painel)" Margin="0,12,0,0" FontWeight="SemiBold"
                                ToolTip="Giro padrão do tecido. Peças marcadas no painel (“Giro no encaixe”) usam o giro delas. 0° = a peça como está desenhada." />
                     <RadioButton x:Name="NoRotation" GroupName="Rotation" IsChecked="True" Content="Não girar" />
                     <RadioButton x:Name="HalfTurn" GroupName="Rotation" Content="Só 180°"
                                  ToolTip="Só pelo contorno. Virar de cabeça para baixo mantém a direção do tecido (e não muda a caixa da peça)." />
                     <RadioButton x:Name="QuarterTurns" GroupName="Rotation" Content="90°, 180° e 270°"
                                  ToolTip="Gira quando isso encurta o comprimento. Girar 90° muda a direção da arte e do tecido." />
-                    <TextBlock Text="O tecido aceita no máximo" Margin="0,8,0,0"
-                               ToolTip="Restrição do tecido: vale para todas as peças, inclusive as marcadas com giro próprio. O relatório avisa quando uma marcação foi limitada." />
-                    <RadioButton x:Name="LimitNone" GroupName="RotationLimit" Content="Não girar" />
-                    <RadioButton x:Name="LimitHalfTurn" GroupName="RotationLimit" Content="0° e 180°"
-                                 ToolTip="Nenhuma peça gira 90°. Pela caixa, 180° não muda nada (a caixa é a mesma)." />
-                    <RadioButton x:Name="LimitQuarterTurns" GroupName="RotationLimit" IsChecked="True" Content="90° em 90° (sem limite)" />
+                    <RadioButton x:Name="FreeRotation" GroupName="Rotation" Content="Não travar ângulo"
+                                 ToolTip="Só pelo contorno: tenta vários ângulos (de 15° em 15°), não só 90°/180°/270°. Pela caixa, vale o mesmo que 90°, 180° e 270° (ângulo fora disso não ajuda a caixa)." />
+                    <CheckBox x:Name="LimitEnabled" Margin="0,16,0,0" Content="2. Limite do tecido (vale para TODAS as peças, mesmo com giro próprio marcado)" FontWeight="SemiBold"
+                              ToolTip="Desativado (padrão) = sem limite nenhum, igual a “Não travar ângulo”. Ative para restringir o giro máximo que o tecido aceita — vale para todas as peças, inclusive as marcadas com giro próprio; o relatório avisa quando uma marcação foi limitada." />
+                    <StackPanel x:Name="LimitOptions" Visibility="Collapsed" Margin="18,2,0,0">
+                        <RadioButton x:Name="LimitNone" GroupName="RotationLimit" Content="Não girar" />
+                        <RadioButton x:Name="LimitHalfTurn" GroupName="RotationLimit" Content="0° e 180°"
+                                     ToolTip="Nenhuma peça gira 90°. Pela caixa, 180° não muda nada (a caixa é a mesma)." />
+                        <RadioButton x:Name="LimitQuarterTurns" GroupName="RotationLimit" IsChecked="True" Content="90° em 90°" />
+                        <RadioButton x:Name="LimitFreeAngle" GroupName="RotationLimit" Content="Não travar ângulo"
+                                     ToolTip="Sem limite nenhum: a peça marcada com ângulo livre usa ele; pela caixa, vale como 90° em 90°." />
+                    </StackPanel>
+                    <Expander Header="Giro por tipo de peça (opcional)" Margin="0,12,0,0" IsExpanded="False"
+                              ToolTip="Entre o giro próprio da peça e o padrão do tecido acima: peças marcadas com um tipo (painel › Tipo de peça › Marcar tipo de peça) e sem giro próprio usam o giro escolhido aqui. Vale também o máximo do tecido. Tipo sem escolha aqui cai pro padrão do tecido, como antes.">
+                        <StackPanel>
+                            <TextBlock Text="Camisa Manga Curta" Margin="0,6,0,0" />
+                            <ComboBox x:Name="PieceTypeRotationCam1Combo" SelectedIndex="0">
+                                <ComboBoxItem Content="Usar o padrão do tecido" />
+                                <ComboBoxItem Content="Não girar" />
+                                <ComboBoxItem Content="Só 180°" />
+                                <ComboBoxItem Content="90°, 180° e 270°" />
+                                <ComboBoxItem Content="Não travar ângulo" />
+                            </ComboBox>
+                            <TextBlock Text="Camisa Manga Longa" Margin="0,6,0,0" />
+                            <ComboBox x:Name="PieceTypeRotationCam2Combo" SelectedIndex="0">
+                                <ComboBoxItem Content="Usar o padrão do tecido" />
+                                <ComboBoxItem Content="Não girar" />
+                                <ComboBoxItem Content="Só 180°" />
+                                <ComboBoxItem Content="90°, 180° e 270°" />
+                                <ComboBoxItem Content="Não travar ângulo" />
+                            </ComboBox>
+                            <TextBlock Text="Regata" Margin="0,6,0,0" />
+                            <ComboBox x:Name="PieceTypeRotationReg1Combo" SelectedIndex="0">
+                                <ComboBoxItem Content="Usar o padrão do tecido" />
+                                <ComboBoxItem Content="Não girar" />
+                                <ComboBoxItem Content="Só 180°" />
+                                <ComboBoxItem Content="90°, 180° e 270°" />
+                                <ComboBoxItem Content="Não travar ângulo" />
+                            </ComboBox>
+                            <TextBlock Text="Colete" Margin="0,6,0,0" />
+                            <ComboBox x:Name="PieceTypeRotationCol1Combo" SelectedIndex="0">
+                                <ComboBoxItem Content="Usar o padrão do tecido" />
+                                <ComboBoxItem Content="Não girar" />
+                                <ComboBoxItem Content="Só 180°" />
+                                <ComboBoxItem Content="90°, 180° e 270°" />
+                                <ComboBoxItem Content="Não travar ângulo" />
+                            </ComboBox>
+                            <TextBlock Text="Calça" Margin="0,6,0,0" />
+                            <ComboBox x:Name="PieceTypeRotationCal1Combo" SelectedIndex="0">
+                                <ComboBoxItem Content="Usar o padrão do tecido" />
+                                <ComboBoxItem Content="Não girar" />
+                                <ComboBoxItem Content="Só 180°" />
+                                <ComboBoxItem Content="90°, 180° e 270°" />
+                                <ComboBoxItem Content="Não travar ângulo" />
+                            </ComboBox>
+                            <TextBlock Text="Short" Margin="0,6,0,0" />
+                            <ComboBox x:Name="PieceTypeRotationSho1Combo" SelectedIndex="0">
+                                <ComboBoxItem Content="Usar o padrão do tecido" />
+                                <ComboBoxItem Content="Não girar" />
+                                <ComboBoxItem Content="Só 180°" />
+                                <ComboBoxItem Content="90°, 180° e 270°" />
+                                <ComboBoxItem Content="Não travar ângulo" />
+                            </ComboBox>
+                        </StackPanel>
+                    </Expander>
                     <CheckBox x:Name="SearchBest" Content="Procurar o melhor encaixe" Margin="0,12,0,4"
                               ToolTip="Tenta várias ordens de peças (maior lado, maior área, mais largas, mais altas, maior perímetro) e fica com a que encaixa mais peças no menor comprimento. Pelo contorno, leva até 5 vezes mais tempo." />
                     <TextBlock Text="Tempo máximo (s)" />
@@ -178,6 +339,12 @@
                         ToolTip="Interrompe o cálculo pelo contorno. Na busca, fica o melhor resultado já calculado." />
                 <Button x:Name="ApplyButton" Content="Encaixar no Corel" Click="OnApply" IsEnabled="False"
                         ToolTip="Move (e gira, se for o caso) as peças selecionadas para as posições da prévia." />
+                <Button x:Name="FillerPiecesButton" Content="Tentar peças tampa-buraco…" Click="OnTryFillerPieces"
+                        IsEnabled="False" Visibility="Collapsed"
+                        ToolTip="Testa se alguma peça tampa-buraco do tecido desta montagem (cadastro em “Tecidos”, painel) melhora o aproveitamento, preenchendo sobras — pede confirmação antes de aplicar. Só disponível neste modo (página/rolo pela caixa, sem várias áreas/separar por camada/pelo contorno)." />
+                <Button x:Name="AdvancedFillerPiecesButton" Content="Tapa-buraco avançado…" Click="OnTryAdvancedFillerPieces"
+                        IsEnabled="False" Visibility="Collapsed"
+                        ToolTip="Pega as peças tampa-buraco do arquivo de reserva uma por uma e, pra cada uma, reencaixa TUDO (peças reais + tampa-buraco já aceitas) do zero, só mantendo a peça se nada ficar de fora depois. Mais lento que “Tentar peças tampa-buraco…” (um encaixe completo por peça testada), mas garante que nenhuma peça real fica sem lugar nesse processo." />
                 <Button x:Name="CopyButton" Content="Copiar relatório" Click="OnCopy" IsEnabled="False" />
                 <Button Content="Fechar" Click="OnCloseClick" />
             </WrapPanel>

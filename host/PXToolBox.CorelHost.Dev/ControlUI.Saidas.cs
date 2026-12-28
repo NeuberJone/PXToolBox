@@ -1,7 +1,11 @@
 using PXToolBox.Core.Result;
+using PXToolBox.Outputs.Abstractions;
 using PXToolBox.Outputs.Tools;
+using PXToolBoxDev.Corel;
+using PXToolBoxDev.ImageExport;
 using PXToolBoxDev.Integrations;
 using System;
+using System.Collections.Generic;
 using System.Windows;
 
 namespace PXToolBoxDev
@@ -71,6 +75,7 @@ namespace PXToolBoxDev
             var outputFolder = EffectiveOutputFolder();
             var context = _loadedOrderContext;
             var usesRollSubfolder = RollSubfolder() != null;
+            var isReplacementMode = ReplacementModeCheckBox.IsChecked == true;
 
             RunOnDocument(outputName, doc =>
             {
@@ -95,7 +100,13 @@ namespace PXToolBoxDev
                     }
                 }
 
-                var saveResult = _output.SaveOutput(doc, outputName, layoutName, outputFolder);
+                // Pedido (padrão): "<saída>.cdr" ou "<saída> - <layout>.cdr", como sempre. Reposição:
+                // "OperadorENumeroDaReposição - <Tecido>.cdr" — mesmo nome para os três botões (pedido
+                // do usuário; ele troca o operador/número reais ao renomear o arquivo depois).
+                var filePath = isReplacementMode
+                    ? _output.BuildReplacementFilePath(outputFolder, context?.Fabric)
+                    : _output.BuildOutputFilePath(outputFolder, outputName, layoutName);
+                var saveResult = _output.SaveOutput(doc, filePath);
                 if (!saveResult.IsSuccess || context == null)
                 {
                     return saveResult;
@@ -105,7 +116,7 @@ namespace PXToolBoxDev
                 // enviado ao Nexor aqui.
                 _executionResult.Record(new Integrations.ExecutionResultService.OutputRecord(
                     Integrations.ExecutionResultService.KindFor(outputName), outputName, layoutName,
-                    _output.BuildOutputFilePath(outputFolder, outputName, layoutName), DateTimeOffset.UtcNow));
+                    filePath, DateTimeOffset.UtcNow));
                 UpdateOrderContextSummary();
                 var note = Production.OrderContextSummary.OutputNote(context);
                 Integrations.PxLogger.Info("OutputSave", $"{outputName}: {saveResult.Message} {note}.");
@@ -113,10 +124,106 @@ namespace PXToolBoxDev
             });
         }
 
+        private void OnReplacementModeChanged(object sender, RoutedEventArgs e) => UpdateReplacementModePreview();
+
+        /// <summary>Prévia do nome de arquivo no modo atual (Pedido/Reposição) — mesmo padrão da
+        /// prévia "Destino" (UpdateOutputFolderPreview), só texto informativo, nada persistido.</summary>
+        private void UpdateReplacementModePreview()
+        {
+            ReplacementModePreviewText.Text = ReplacementModeCheckBox.IsChecked == true
+                ? $"Modo Reposição: \"{OutputPreparationService.ReplacementFileNamePlaceholder} - {ReplacementFabricPreview()}.cdr\" — troque \"{OutputPreparationService.ReplacementFileNamePlaceholder}\" pelo operador e número ao renomear o arquivo."
+                : "Modo Pedido: nome do arquivo igual ao atual (\"<saída>.cdr\" ou \"<saída> - <layout>.cdr\").";
+        }
+
+        private string ReplacementFabricPreview() =>
+            string.IsNullOrWhiteSpace(_loadedOrderContext?.Fabric) ? "Tecido" : _loadedOrderContext!.Fabric!.Trim();
+
         /// <summary>Produção → "Preparação e saída": preenche "Nome do layout" com a sugestão do
         /// contexto carregado (OrderContextSummary.SuggestLayoutName). O valor anterior aparece
         /// no status, para poder ser redigitado.</summary>
         private void OnUseOrderContextLayoutName(object sender, RoutedEventArgs e) =>
             FillFromOrderContext(LayoutNameTextBox, "Nome do layout");
+
+        // ---- Exportar imagem em alta resolução (dev, 2026-11-24) ----
+        // Pedido do usuário: peças de formato grande (ex.: 1,75 × 10 m) saem menores do que o
+        // tamanho real pelo "Exportar" nativo do Corel. ImageExportService calcula largura/altura em
+        // pixels a partir do tamanho físico real × DPI, em vez de deixar o Corel recalcular sozinho.
+        private ImageExportWindow? _imageExportWindow;
+
+        private void OnExportImage(object sender, RoutedEventArgs e) => ShowImageExportWindow(quick: false);
+
+        // "Exportar rápido": mesma janela, mas tenta abrir direto na etapa 3 (revisão) com a
+        // configuração da última exportação — ver ImageExportWindow.EnterFromPanel.
+        private void OnExportImageQuick(object sender, RoutedEventArgs e) => ShowImageExportWindow(quick: true);
+
+        private void ShowImageExportWindow(bool quick)
+        {
+            if (_imageExportWindow == null)
+            {
+                _imageExportWindow = new ImageExportWindow(new ImageExportHost(this));
+                _imageExportWindow.Closed += (_, _) => _imageExportWindow = null;
+                _imageExportWindow.Show();
+            }
+
+            _imageExportWindow.EnterFromPanel(quick);
+            _imageExportWindow.Activate();
+        }
+
+        /// <summary>Unidades exportáveis da fonte pedida — cada uma vira um arquivo. "Seleção atual":
+        /// ws.ActiveSelection.Shapes. "Página ativa": ICorelPage.GetSelectableShapes (não depende da
+        /// seleção).</summary>
+        private static IReadOnlyList<ICorelShape> ReadImageExportUnits(ICorelWorkspace workspace, ICorelDocument document, ImageExportSource source) =>
+            source == ImageExportSource.Selection ? workspace.ActiveSelection.Shapes : document.ActivePage.GetSelectableShapes();
+
+        private static string NoUnitsMessage(ImageExportSource source) => source == ImageExportSource.Selection
+            ? "selecione os objetos/grupos a exportar (cada um vira um arquivo)."
+            : "a página ativa não tem objetos selecionáveis.";
+
+        private sealed class ImageExportHost : IImageExportHost
+        {
+            private readonly ControlUI _panel;
+
+            public ImageExportHost(ControlUI panel) => _panel = panel;
+
+            // Só leitura (sem grupo de desfazer), como medir a seleção nas outras janelas do PX.
+            public (int Count, string Message) CountUnits(ImageExportSource source)
+            {
+                if (_panel._app == null) _panel.Connect();
+                var document = _panel._app?.ActiveDocument;
+                if (_panel._app == null || document == null) return (0, "abra um documento.");
+
+                var workspace = new CorelWorkspaceAdapter(_panel._app);
+                var documentAdapter = new CorelDocumentAdapter(document);
+                var units = ReadImageExportUnits(workspace, documentAdapter, source);
+                return units.Count == 0
+                    ? (0, NoUnitsMessage(source))
+                    : (units.Count, $"{units.Count} objeto(s)/grupo(s) — um arquivo cada.");
+            }
+
+            public OperationResult? Export(ImageExportSource source, ImageExportOptions options, string outputFolder) =>
+                _panel.RunWithWorkspace("Exportar imagem", (ws, doc) =>
+                {
+                    var units = ReadImageExportUnits(ws, doc, source);
+                    return units.Count == 0
+                        ? OperationResult.Fail(OperationStatus.InvalidSelection, NoUnitsMessage(source))
+                        : ImageExportService.ExportUnits(doc, units, options, outputFolder);
+                });
+
+            // Só leitura (sem grupo de desfazer) — mesmo padrão de CountUnits.
+            public string? DocumentFolderName()
+            {
+                if (_panel._app == null) _panel.Connect();
+                var document = _panel._app?.ActiveDocument;
+                if (document == null) return null;
+
+                var fullFileName = document.FullFileName;
+                if (string.IsNullOrWhiteSpace(fullFileName)) return null;
+                var folder = System.IO.Path.GetDirectoryName(fullFileName);
+                if (string.IsNullOrWhiteSpace(folder)) return null;
+                var trimmed = folder.TrimEnd(System.IO.Path.DirectorySeparatorChar, System.IO.Path.AltDirectorySeparatorChar);
+                var leaf = System.IO.Path.GetFileName(trimmed);
+                return string.IsNullOrWhiteSpace(leaf) ? trimmed : leaf;
+            }
+        }
     }
 }

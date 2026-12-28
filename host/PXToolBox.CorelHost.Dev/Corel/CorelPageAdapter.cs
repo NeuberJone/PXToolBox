@@ -91,6 +91,13 @@ namespace PXToolBoxDev.Corel
                 cdrTextAlignOrigin.cdrTextAlignBoundingBox);
         }
 
+        public void Select(IEnumerable<ICorelShape> shapes)
+        {
+            var array = shapes.Cast<CorelShapeAdapter>().Select(s => (object)s.Native).ToArray();
+            if (array.Length == 0) return;
+            _owner.CreateShapeRangeFromArray(ref array).CreateSelection();
+        }
+
         public IReadOnlyList<ICorelShape> GetSelectableShapes() => CorelCollections.ToShapeList(Native.SelectableShapes);
 
         // Assinaturas conferidas por reflexão (IVGPage.Guides(cdrGuideType) com cdrSlantedGuide, IVGShape.Guide,
