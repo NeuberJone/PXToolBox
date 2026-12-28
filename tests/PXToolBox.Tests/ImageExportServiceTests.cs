@@ -129,6 +129,60 @@ namespace PXToolBox.Tests
             Assert.Equal(new[] { "Pedido 123 (1).png", "Pedido 123 (2).png" }, names);
         }
 
+        // Modo Reposição: nome fixo "OperadorENumeroDaReposição - <tecido do bloco>" — ignora
+        // CustomFileName e usa o tecido de cada bloco (não um só tecido global).
+        [Fact]
+        public void ExportUnits_ReplacementMode_UsesPlaceholderAndEachShapesBlockFabric()
+        {
+            var document = new FakeDocument();
+            var units = new List<ICorelShape> { Piece("bloco_Algodão — Folha 1", 1, 1), Piece("bloco_Malha PV — Folha 1", 2, 2) };
+            var options = new ImageExportOptions { Format = ImageExportFormat.Png, Dpi = 72, ReplacementMode = true };
+
+            var result = ImageExportService.ExportUnits(document, units, options, _folder);
+
+            Assert.True(result.IsSuccess, result.Message);
+            var names = document.ExportedImagePaths.ConvertAll(Path.GetFileName);
+            Assert.Equal(new[]
+            {
+                "OperadorENumeroDaReposição - Algodão.png",
+                "OperadorENumeroDaReposição - Malha PV.png",
+            }, names);
+        }
+
+        [Fact]
+        public void ExportUnits_ReplacementMode_IgnoresCustomFileName()
+        {
+            var document = new FakeDocument();
+            var units = new List<ICorelShape> { Piece("Frente", 1, 1) };
+            var options = new ImageExportOptions { Format = ImageExportFormat.Png, Dpi = 72, CustomFileName = "Pedido 123", ReplacementMode = true };
+
+            var result = ImageExportService.ExportUnits(document, units, options, _folder);
+
+            Assert.True(result.IsSuccess, result.Message);
+            var name = Path.GetFileName(document.ExportedImagePaths[0]);
+            Assert.Equal("OperadorENumeroDaReposição - Frente.png", name);
+        }
+
+        // Mesmo tecido em mais de um bloco: numeração evita sobrescrever (mesma regra de
+        // UniqueFileName usada em CustomFileName/nome automático).
+        [Fact]
+        public void ExportUnits_ReplacementMode_SameFabricTwice_Numbers()
+        {
+            var document = new FakeDocument();
+            var units = new List<ICorelShape> { Piece("bloco_Algodão — Folha 1", 1, 1), Piece("bloco_Algodão — Folha 2", 2, 2) };
+            var options = new ImageExportOptions { Format = ImageExportFormat.Png, Dpi = 72, ReplacementMode = true };
+
+            var result = ImageExportService.ExportUnits(document, units, options, _folder);
+
+            Assert.True(result.IsSuccess, result.Message);
+            var names = document.ExportedImagePaths.ConvertAll(Path.GetFileName);
+            Assert.Equal(new[]
+            {
+                "OperadorENumeroDaReposição - Algodão.png",
+                "OperadorENumeroDaReposição - Algodão (2).png",
+            }, names);
+        }
+
         [Fact]
         public void ExportUnits_SkipsShapesWithoutWidthOrHeight_ButStillExportsTheOthers()
         {

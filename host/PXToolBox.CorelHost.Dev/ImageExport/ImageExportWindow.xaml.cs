@@ -76,6 +76,7 @@ namespace PXToolBoxDev.ImageExport
             var hasFullConfig = last != null && folder != null;
 
             CustomFileNameBox.Text = "";
+            ReplacementModeCheck.IsChecked = false;
             if (hasFullConfig)
             {
                 ApplyPreferences(last!, folder!);
@@ -138,6 +139,14 @@ namespace PXToolBoxDev.ImageExport
 
         private void OnPdfConvertChanged(object sender, RoutedEventArgs e) =>
             PdfBitmapTransparencyCheck.IsEnabled = PdfConvertToBitmapCheck.IsChecked == true;
+
+        // Modo Reposição ignora "Nome do arquivo" — desabilitado (não apagado: o texto digitado
+        // continua lá se o usuário desmarcar de novo) enquanto marcado.
+        private void OnReplacementModeChanged(object sender, RoutedEventArgs e)
+        {
+            CustomFileNameBox.IsEnabled = ReplacementModeCheck.IsChecked != true;
+            if (_step == 3) UpdateSummary();
+        }
 
         private ImageExportSource SelectedSource => SourcePageRadio.IsChecked == true ? ImageExportSource.ActivePage : ImageExportSource.Selection;
 
@@ -309,9 +318,11 @@ namespace PXToolBoxDev.ImageExport
             var colorMode = format.ColorModeIsFixedCmyk
                 ? "CMYK (fixo pelo perfil PDF escolhido)"
                 : ((ColorModeOption)ColorModeCombo.SelectedItem).Label;
-            var fileName = string.IsNullOrWhiteSpace(CustomFileNameBox.Text)
-                ? $"gerado automaticamente — “Data - <tecido do bloco> - {DocumentFolderNamePreview()}”"
-                : CustomFileNameBox.Text.Trim();
+            var fileName = ReplacementModeCheck.IsChecked == true
+                ? $"{OutputPreparationService.ReplacementFileNamePlaceholder} - <tecido do bloco>"
+                : string.IsNullOrWhiteSpace(CustomFileNameBox.Text)
+                    ? $"gerado automaticamente — “Data - <tecido do bloco> - {DocumentFolderNamePreview()}”"
+                    : CustomFileNameBox.Text.Trim();
 
             var options = new List<string>();
             if (format.SupportsTransparentBackground && PngTransparentCheck.IsChecked == true) options.Add("fundo transparente");
@@ -352,6 +363,7 @@ namespace PXToolBoxDev.ImageExport
                 PdfConvertToBitmapBeforeExport = PdfConvertToBitmapCheck.IsEnabled && PdfConvertToBitmapCheck.IsChecked == true,
                 PdfBitmapWithTransparency = PdfBitmapTransparencyCheck.IsEnabled && PdfBitmapTransparencyCheck.IsChecked == true,
                 CustomFileName = string.IsNullOrWhiteSpace(CustomFileNameBox.Text) ? null : CustomFileNameBox.Text.Trim(),
+                ReplacementMode = ReplacementModeCheck.IsChecked == true,
             };
 
             var result = _host.Export(SelectedSource, options, outputFolder);

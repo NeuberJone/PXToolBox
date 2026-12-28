@@ -72,7 +72,14 @@ namespace PXToolBox.Outputs.Tools
                 }
 
                 string baseName;
-                if (customName != null)
+                if (options.ReplacementMode)
+                {
+                    // Modo Reposição: ignora o nome digitado — cada arquivo pega o tecido do
+                    // próprio bloco (igual ao nome automático), só com o placeholder do
+                    // operador/número no lugar de "Data".
+                    baseName = SanitizeFileName($"{OutputPreparationService.ReplacementFileNamePlaceholder} - {BlockFabricName(shape)}");
+                }
+                else if (customName != null)
                 {
                     customFileIndex++;
                     baseName = numberCustomName ? $"{customName} ({customFileIndex})" : customName;

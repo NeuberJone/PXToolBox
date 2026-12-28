@@ -26,5 +26,12 @@ namespace PXToolBox.Outputs.Tools
         /// " (1)", " (2)"… (ver <see cref="ImageExportService"/>) — nunca o nome puro repetido
         /// (sobrescreveria um arquivo no outro).</summary>
         public string? CustomFileName { get; set; }
+
+        /// <summary>Modo Reposição (pedido do usuário, 2026-12-28): ignora <see
+        /// cref="CustomFileName"/> e nomeia cada arquivo "&lt;<see
+        /// cref="OutputPreparationService.ReplacementFileNamePlaceholder"/>&gt; - &lt;tecido do
+        /// bloco&gt;" — o operador e o número da reposição não vêm do PX, ficam como texto
+        /// literal pro usuário trocar ao renomear o arquivo depois.</summary>
+        public bool ReplacementMode { get; set; }
     }
 }

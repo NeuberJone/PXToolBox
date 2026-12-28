@@ -916,6 +916,7 @@
       "notes": [
         "As bolinhas numeradas no topo mostram a etapa atual (azul) e são clicáveis para qualquer etapa já alcançada nesta sessão — ir além disso continua exigindo “Avançar”, que valida pasta/DPI antes de liberar a próxima etapa. “Voltar” preserva o que já foi escolhido nas outras etapas.",
         "Nome do arquivo em branco: cada arquivo é nomeado “Data - <tecido do bloco> - <nome da pasta do arquivo .cdr>” (“Data” é a palavra “Data” mesmo, não a data do dia; a pasta é onde ESTE documento está salvo — nunca a pasta de saída da exportação, que é independente; documento ainda não salvo = “Documento não salvo”) — o tecido vem do nome do objeto/bloco no Corel (ex.: “bloco_Oxford” → tecido “Oxford”; sem esse padrão, usa o nome do objeto como está; objeto sem nome nenhum usa a palavra “Tecido”). Nome escolhido, com mais de um arquivo na mesma exportação: todos saem com esse nome + “ (1)”, “ (2)”… — um objeto ignorado por falta de largura/altura nunca deixa buraco na numeração.",
+        "“Modo Reposição” (checkbox na etapa 2, abaixo do nome do arquivo): ignora o “Nome do arquivo” (desabilitado enquanto marcado, sem apagar o que estiver digitado) e nomeia cada arquivo “OperadorENumeroDaReposição - <tecido do bloco>” — “OperadorENumeroDaReposição” é texto literal, você troca pelo operador e número reais ao renomear o arquivo depois. Mesma regra de tecido por bloco do nome em branco; dois blocos com o mesmo tecido recebem “ (1)”, “ (2)”… Não é lembrado entre sessões (sempre volta desmarcado ao abrir a janela, igual ao “Nome do arquivo”).",
         "“Definir como padrão”/“Limpar padrão” guardam a pasta de saída desta máquina — a janela abre com ela já preenchida nas próximas vezes (igual à pasta padrão de Escudo/Bandeira/Faixa de Capitão, mas num arquivo separado).",
         "PNG: opção de fundo transparente. PDF: opção de converter numa cópia em bitmap antes de exportar (com ou sem transparência) — nunca altera o objeto original.",
         "PDF/X-1a, X-3 e X-4 exigem CMYK e ignoram o “Modo de cor” escolhido.",
@@ -934,7 +935,7 @@
       ],
       "notes": [
         "“Voltar” na etapa 3 volta para a etapa 2 com os mesmos valores, para ajustar algo antes de exportar.",
-        "Nome do arquivo nunca é reaproveitado — cada exportação começa com esse campo em branco; em branco, vale a mesma regra “Data - <tecido do bloco> - <nome da pasta do arquivo .cdr>” do botão “Exportar”."
+        "Nome do arquivo nunca é reaproveitado — cada exportação começa com esse campo em branco; em branco, vale a mesma regra “Data - <tecido do bloco> - <nome da pasta do arquivo .cdr>” do botão “Exportar”. “Modo Reposição” também nunca é reaproveitado — cada exportação começa desmarcado."
       ]
     },
     {
