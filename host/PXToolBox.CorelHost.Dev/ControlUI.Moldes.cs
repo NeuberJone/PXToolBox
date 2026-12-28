@@ -96,9 +96,14 @@ namespace PXToolBoxDev
         /// <summary>"Nomear ribana" (pedido do usuário, 2026-11-27; seleção simplificada para só a
         /// peça, 2026-12-15): duplica a peça selecionada, centraliza um texto branco com contorno
         /// preto com o nome da pasta do documento (1 cm menor que a peça) e agrupa os dois, com esse
-        /// mesmo nome — ver RibanaNamingService.</summary>
-        private void OnNameRibana(object sender, RoutedEventArgs e) =>
-            RunWithWorkspace("Nomear ribana", (ws, doc) => _ribanaNaming.NameRibana(ws.ActiveSelection, (CorelWorkspaceAdapter)ws, doc.FullFileName));
+        /// mesmo nome — ver RibanaNamingService. Falha (ex.: documento não salvo) mostra um alerta —
+        /// a mensagem de status sozinha passou despercebida (pedido do usuário, 2026-12-28).</summary>
+        private void OnNameRibana(object sender, RoutedEventArgs e)
+        {
+            var result = RunWithWorkspace("Nomear ribana", (ws, doc) => _ribanaNaming.NameRibana(ws.ActiveSelection, (CorelWorkspaceAdapter)ws, doc.FullFileName));
+            if (result != null && !result.IsSuccess)
+                MessageBox.Show(result.Message, "Nomear ribana", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
 
         private void OnMoldCreateLayers(object sender, RoutedEventArgs e)
         {

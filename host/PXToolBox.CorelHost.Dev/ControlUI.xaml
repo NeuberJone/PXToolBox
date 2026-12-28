@@ -832,15 +832,15 @@
                     </Button>
                     <Separator />
                     <!-- Nomenclatura do arquivo salvo por Preparar Escudo/Bandeira/Faixa: Pedido (padrão
-                         atual, com "Nome do layout") ou Reposição ("OperadorENumeroDaReposição -
+                         atual, com "Nome do layout") ou Reposição ("Operador e Número da Reposição -
                          <Tecido>.cdr" — operador e número ficam de fora de propósito, o usuário renomeia
                          depois; tecido vem do contexto de produção carregado). Não é salva em
                          configuração — mesmo contrato dos demais campos desta seção. -->
                     <CheckBox x:Name="ReplacementModeCheckBox" Margin="0,4,0,0"
                               Checked="OnReplacementModeChanged" Unchecked="OnReplacementModeChanged"
                               AutomationProperties.AutomationId="output.replacement-mode"
-                              ToolTip="Desmarcado (Pedido): nome do arquivo igual ao atual — &quot;&lt;saída&gt;.cdr&quot; ou &quot;&lt;saída&gt; - &lt;layout&gt;.cdr&quot;. Marcado (Reposição): nome fixo &quot;OperadorENumeroDaReposição - &lt;Tecido&gt;.cdr&quot; — você troca &quot;OperadorENumeroDaReposição&quot; pelo operador e número reais ao renomear o arquivo depois. Tecido vem do contexto de produção carregado (seção Produção); sem contexto ou sem tecido informado, usa a palavra &quot;Tecido&quot;.">
-                        <TextBlock Text="Modo Reposição (nome do arquivo: OperadorENumeroDaReposição - Tecido)" TextWrapping="Wrap" />
+                              ToolTip="Desmarcado (Pedido): nome do arquivo igual ao atual — &quot;&lt;saída&gt;.cdr&quot; ou &quot;&lt;saída&gt; - &lt;layout&gt;.cdr&quot;. Marcado (Reposição): nome fixo &quot;Operador e Número da Reposição - &lt;Tecido&gt;.cdr&quot; — você troca &quot;Operador e Número da Reposição&quot; pelo operador e número reais ao renomear o arquivo depois. Tecido vem do contexto de produção carregado (seção Produção); sem contexto ou sem tecido informado, usa a palavra &quot;Tecido&quot;.">
+                        <TextBlock Text="Modo Reposição (nome do arquivo: Operador e Número da Reposição - Tecido)" TextWrapping="Wrap" />
                     </CheckBox>
                     <TextBlock x:Name="ReplacementModePreviewText" Style="{StaticResource Px.MutedText}" Margin="0,0,0,4" TextWrapping="Wrap" />
                     <Separator />

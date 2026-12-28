@@ -129,7 +129,7 @@ namespace PXToolBox.Tests
             Assert.Equal(new[] { "Pedido 123 (1).png", "Pedido 123 (2).png" }, names);
         }
 
-        // Modo Reposição: nome fixo "OperadorENumeroDaReposição - <tecido do bloco>" — ignora
+        // Modo Reposição: nome fixo "Operador e Número da Reposição - <tecido do bloco>" — ignora
         // CustomFileName e usa o tecido de cada bloco (não um só tecido global).
         [Fact]
         public void ExportUnits_ReplacementMode_UsesPlaceholderAndEachShapesBlockFabric()
@@ -144,8 +144,8 @@ namespace PXToolBox.Tests
             var names = document.ExportedImagePaths.ConvertAll(Path.GetFileName);
             Assert.Equal(new[]
             {
-                "OperadorENumeroDaReposição - Algodão.png",
-                "OperadorENumeroDaReposição - Malha PV.png",
+                "Operador e Número da Reposição - Algodão.png",
+                "Operador e Número da Reposição - Malha PV.png",
             }, names);
         }
 
@@ -160,7 +160,7 @@ namespace PXToolBox.Tests
 
             Assert.True(result.IsSuccess, result.Message);
             var name = Path.GetFileName(document.ExportedImagePaths[0]);
-            Assert.Equal("OperadorENumeroDaReposição - Frente.png", name);
+            Assert.Equal("Operador e Número da Reposição - Frente.png", name);
         }
 
         // Mesmo tecido em mais de um bloco: numeração evita sobrescrever (mesma regra de
@@ -178,8 +178,8 @@ namespace PXToolBox.Tests
             var names = document.ExportedImagePaths.ConvertAll(Path.GetFileName);
             Assert.Equal(new[]
             {
-                "OperadorENumeroDaReposição - Algodão.png",
-                "OperadorENumeroDaReposição - Algodão (2).png",
+                "Operador e Número da Reposição - Algodão.png",
+                "Operador e Número da Reposição - Algodão (2).png",
             }, names);
         }
 

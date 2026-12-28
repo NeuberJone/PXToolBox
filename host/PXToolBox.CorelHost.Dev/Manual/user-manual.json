@@ -473,14 +473,16 @@
       "id": "molds.name-ribana",
       "purpose": "Duplica a peça selecionada, cria um texto centralizado com o nome da pasta do documento (.cdr), branco com contorno preto, e agrupa os dois — pedido do usuário, 2026-11-27, pra identificar de qual pedido/pasta cada ribana veio.",
       "steps": [
-        "Salve o documento numa pasta (a ferramenta usa o nome dela — sem isso, ela avisa e não faz nada).",
-        "Selecione exatamente 1 objeto: a peça.",
+        "Salve o documento numa pasta (a ferramenta usa o nome dela — sem isso, ela avisa com um alerta e não faz nada).",
+        "Selecione exatamente 1 objeto: a peça (pode ser um grupo — conta como 1 objeto).",
         "Clique em “Nomear ribana”."
       ],
       "notes": [
         "O texto usa o nome da PASTA do arquivo .cdr (não o nome do arquivo, nem a pasta de saída de nenhuma exportação) — ex.: documento em “C:\\Pedidos\\Camisas\\arte.cdr” → texto e nome do grupo “Camisas”.",
-        "Formatação do texto novo: sempre branco com contorno preto (pedido do usuário, 2026-12-15 — antes copiava a formatação de um texto de referência também selecionado).",
+        "Formatação do texto novo: sempre branco com contorno preto, cantos e pontas arredondados, contorno atrás do preenchimento, espessura equivalente a uns 12 pt no resultado final (escala com o tamanho do texto) — pedido do usuário, 2026-12-15 e 2026-12-28 (antes copiava a formatação de um texto de referência também selecionado; o contorno fino e de cantos vivos foi corrigido depois).",
+        "Qualquer recusa (sem documento salvo, seleção errada, peça pequena demais…) mostra um alerta — não só o texto de status no rodapé do painel (pedido do usuário, 2026-12-28).",
         "A peça é duplicada antes de tudo — a original fica exatamente como estava, sem entrar no grupo novo e sem ser alterada.",
+        "Peça selecionada já é um grupo (ex.: ribana com 2 objetos): o texto fica agrupado JUNTO com esses objetos, como irmãos — nunca um grupo dentro de outro (pedido do usuário, 2026-12-28).",
         "O texto é redimensionado proporcionalmente (nunca distorcido) até ficar 1 cm menor que a peça duplicada — na dimensão que isso exigir primeiro; na outra, pode ficar mais do que 1 cm menor (quando a peça e o texto não têm a mesma proporção). Peça menor que 1 cm em algum lado: a ferramenta recusa.",
         "O grupo final (peça duplicada + texto) é selecionado ao final. Ctrl+Z desfaz tudo de uma vez."
       ]
@@ -875,7 +877,7 @@
       ],
       "notes": [
         "Nome do arquivo (modo Pedido, padrão): “Escudo.cdr” ou “Escudo - <layout>.cdr”.",
-        "Modo Reposição (checkbox “Modo Reposição” nesta seção): nome fixo “OperadorENumeroDaReposição - <Tecido>.cdr”, ignorando “Nome do layout”. “OperadorENumeroDaReposição” é texto literal — você troca pelo operador e número reais ao renomear o arquivo depois. Tecido vem do contexto de produção carregado (seção Produção); sem contexto ou sem tecido informado, usa a palavra “Tecido”.",
+        "Modo Reposição (checkbox “Modo Reposição” nesta seção): nome fixo “Operador e Número da Reposição - <Tecido>.cdr”, ignorando “Nome do layout”. “Operador e Número da Reposição” é texto literal — você troca pelo operador e número reais ao renomear o arquivo depois. Tecido vem do contexto de produção carregado (seção Produção); sem contexto ou sem tecido informado, usa a palavra “Tecido”.",
         "Com contexto de produção carregado e “Salvar na subpasta do rolo” marcado, o arquivo vai para uma subpasta com o nome do rolo (criada se faltar) — nos dois modos.",
         "O documento aberto passa a ser o arquivo salvo."
       ]
@@ -889,7 +891,7 @@
         "Clique em “Preparar Bandeira”."
       ],
       "notes": [
-        "Nome do arquivo e modo Pedido/Reposição: mesmas regras do Escudo (“Bandeira.cdr” / “Bandeira - <layout>.cdr” no Pedido; “OperadorENumeroDaReposição - <Tecido>.cdr” na Reposição — mesmo nome do Escudo, só muda o conteúdo salvo)."
+        "Nome do arquivo e modo Pedido/Reposição: mesmas regras do Escudo (“Bandeira.cdr” / “Bandeira - <layout>.cdr” no Pedido; “Operador e Número da Reposição - <Tecido>.cdr” na Reposição — mesmo nome do Escudo, só muda o conteúdo salvo)."
       ]
     },
     {
@@ -901,7 +903,7 @@
         "Clique em “Preparar Faixa de Capitão”."
       ],
       "notes": [
-        "Nome do arquivo e modo Pedido/Reposição: mesmas regras do Escudo (“Faixa De Capitão.cdr” / “... - <layout>” no Pedido; “OperadorENumeroDaReposição - <Tecido>.cdr” na Reposição — mesmo nome do Escudo, só muda o conteúdo salvo)."
+        "Nome do arquivo e modo Pedido/Reposição: mesmas regras do Escudo (“Faixa De Capitão.cdr” / “... - <layout>” no Pedido; “Operador e Número da Reposição - <Tecido>.cdr” na Reposição — mesmo nome do Escudo, só muda o conteúdo salvo)."
       ]
     },
     {
@@ -916,7 +918,7 @@
       "notes": [
         "As bolinhas numeradas no topo mostram a etapa atual (azul) e são clicáveis para qualquer etapa já alcançada nesta sessão — ir além disso continua exigindo “Avançar”, que valida pasta/DPI antes de liberar a próxima etapa. “Voltar” preserva o que já foi escolhido nas outras etapas.",
         "Nome do arquivo em branco: cada arquivo é nomeado “Data - <tecido do bloco> - <nome da pasta do arquivo .cdr>” (“Data” é a palavra “Data” mesmo, não a data do dia; a pasta é onde ESTE documento está salvo — nunca a pasta de saída da exportação, que é independente; documento ainda não salvo = “Documento não salvo”) — o tecido vem do nome do objeto/bloco no Corel (ex.: “bloco_Oxford” → tecido “Oxford”; sem esse padrão, usa o nome do objeto como está; objeto sem nome nenhum usa a palavra “Tecido”). Nome escolhido, com mais de um arquivo na mesma exportação: todos saem com esse nome + “ (1)”, “ (2)”… — um objeto ignorado por falta de largura/altura nunca deixa buraco na numeração.",
-        "“Modo Reposição” (checkbox na etapa 2, abaixo do nome do arquivo): ignora o “Nome do arquivo” (desabilitado enquanto marcado, sem apagar o que estiver digitado) e nomeia cada arquivo “OperadorENumeroDaReposição - <tecido do bloco>” — “OperadorENumeroDaReposição” é texto literal, você troca pelo operador e número reais ao renomear o arquivo depois. Mesma regra de tecido por bloco do nome em branco; dois blocos com o mesmo tecido recebem “ (1)”, “ (2)”… Não é lembrado entre sessões (sempre volta desmarcado ao abrir a janela, igual ao “Nome do arquivo”).",
+        "“Modo Reposição” (checkbox na etapa 3, acima do resumo): desmarcado (Pedido, padrão), usa o “Nome do arquivo” da etapa 2 (digitado, ou o gerado automaticamente em branco). Marcado, ignora esse nome (campo da etapa 2 fica desabilitado, sem apagar o que estiver digitado) e nomeia cada arquivo “Operador e Número da Reposição - <tecido do bloco>” — “Operador e Número da Reposição” é texto literal, você troca pelo operador e número reais ao renomear o arquivo depois. Mesma regra de tecido por bloco do nome em branco; dois blocos com o mesmo tecido recebem “ (1)”, “ (2)”… Não é lembrado entre sessões (sempre volta desmarcado ao abrir a janela, igual ao “Nome do arquivo”).",
         "“Definir como padrão”/“Limpar padrão” guardam a pasta de saída desta máquina — a janela abre com ela já preenchida nas próximas vezes (igual à pasta padrão de Escudo/Bandeira/Faixa de Capitão, mas num arquivo separado).",
         "PNG: opção de fundo transparente. PDF: opção de converter numa cópia em bitmap antes de exportar (com ou sem transparência) — nunca altera o objeto original.",
         "PDF/X-1a, X-3 e X-4 exigem CMYK e ignoram o “Modo de cor” escolhido.",

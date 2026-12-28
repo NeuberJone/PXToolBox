@@ -17,6 +17,17 @@ namespace PXToolBox.Tests
             return piece;
         }
 
+        /// <summary>Peça já agrupada (ex.: ribana com 2 objetos) — grupo do Corel, conta como 1
+        /// objeto selecionado, mas tem filhos.</summary>
+        private FakeShape GroupPiece(double width, double height, int childCount)
+        {
+            var group = new FakeShape { Name = "Ribana", Kind = ShapeKind.Group, Width = width, Height = height, CenterX = 100, CenterY = 200, CurrentLayer = _layer };
+            for (var i = 0; i < childCount; i++)
+                group.ShapesList.Add(new FakeShape { Name = $"Parte {i + 1}", Kind = ShapeKind.Rectangle, CurrentLayer = _layer, ParentGroup = group });
+            _layer.ShapesList.Add(group);
+            return group;
+        }
+
         private static FakeSelection Select(params ICorelShape[] shapes)
         {
             var selection = new FakeSelection();
@@ -57,6 +68,30 @@ namespace PXToolBox.Tests
         }
 
         [Fact]
+        public void NameRibana_PieceIsAGroup_TextJoinsItsChildrenAsSiblings_NoNestedGroup()
+        {
+            // Pedido do usuário, 2026-12-28: peça de ribana é um grupo de 2 objetos — o texto deve
+            // ficar agrupado JUNTO com esses objetos (3 irmãos), nunca um grupo dentro de outro.
+            var original = GroupPiece(50, 30, 2);
+            var arrangement = new FakeArrangement();
+            var service = new RibanaNamingService();
+
+            var result = service.NameRibana(Select(original), arrangement, @"C:\Pedidos\Camisas\arte.cdr");
+
+            Assert.True(result.IsSuccess, result.Message);
+            Assert.False(original.IsDeleted);
+            Assert.Null(original.ParentGroup); // original (grupo) nunca é tocado.
+            Assert.Equal(2, original.Shapes.Count); // original continua intacto, com seus 2 filhos.
+
+            var group = (FakeShape)Assert.Single(arrangement.Selected);
+            Assert.Equal("Camisas", group.Name);
+            Assert.Equal(3, group.ShapesList.Count); // 2 objetos da peça + o texto, sem grupo aninhado.
+            Assert.DoesNotContain(group.ShapesList, s => s.Kind == ShapeKind.Group);
+            var label = group.ShapesList.OfType<FakeShape>().Single(s => s.Kind == ShapeKind.Text);
+            Assert.Equal("Camisas", label.Text);
+        }
+
+        [Fact]
         public void NameRibana_LabelIsWhiteWithABlackOutline()
         {
             var original = Piece(50, 30);
@@ -71,6 +106,10 @@ namespace PXToolBox.Tests
             Assert.Equal((255, 255, 255), label.Fill);
             Assert.NotNull(label.Outline);
             Assert.Equal((0, 0, 0), (label.Outline!.Red, label.Outline.Green, label.Outline.Blue));
+            Assert.Equal(2.7, label.Outline.WidthMillimeters);
+            Assert.True(label.Outline.RoundCorners);
+            Assert.True(label.Outline.BehindFill);
+            Assert.True(label.Outline.ScaleWithShape);
         }
 
         [Fact]

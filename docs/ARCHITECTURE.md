@@ -4601,8 +4601,12 @@ peças…", id `assembly.nesting-rect` mantido), com o método "Pelo contorno re
   volta (quadrado), e a próxima peça só ocupa células não bloqueadas → distância real ≥ pedida.
   Busca: por giro (0; 0/180; 0/90/180/270), primeira posição de cima para baixo e da esquerda para a
   direita (teste por AND de palavras de 64 bits); fica o giro de fundo mais alto. Ordem: maior caixa,
-  depois a entrada. Rolo: linhas criadas sob demanda (abaixo da última, tudo livre). Limites: 500 peças,
-  40 milhões de células.
+  depois a entrada. Rolo: linhas criadas sob demanda (abaixo da última, tudo livre). Limites: 1000 peças
+  (levantado de 500 em 2026-12-28, depois de medir: 728 peças ~79s, 1000 ~130s, 2000 ~400s — tempo
+  cresce bem mais rápido que o número de peças; ver comentário de `ContourNester.MaximumItems`),
+  40 milhões de células. `Grid.FirstFit` pula linhas já 100% bloqueadas (`_fullyBlockedThrough`),
+  mas o grosso do custo é estrutural (reescaneia o rolo já encaixado a cada peça nova) — resolver de
+  vez pede um índice de busca melhor, ainda não feito.
 - Conferência independente (`ContourNester.Verify`): nos polígonos exatos, sem a grade — fora da área,
   lados que se cruzam ou vértice dentro da outra peça (par/ímpar) = sobreposição; menor distância entre
   lados < distância − 0,01 mm = perto demais. A janela só libera "Encaixar no Corel" sem problemas, e

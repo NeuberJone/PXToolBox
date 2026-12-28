@@ -273,16 +273,6 @@
                 <TextBlock Foreground="#9A9AA0" FontSize="11" TextWrapping="Wrap" Margin="0,2,0,0"
                            Text="Em branco: cada arquivo é nomeado &quot;Data - &lt;tecido do bloco&gt; - &lt;nome da pasta do arquivo .cdr&gt;&quot; (&quot;Data&quot; é a palavra &quot;Data&quot; mesmo; a pasta é onde este documento está salvo, nunca a pasta de saída da exportação). Preenchido, com mais de um arquivo na mesma exportação: todos saem com este nome + &quot; (1)&quot;, &quot; (2)&quot;…" />
 
-                <!-- Pedido/Reposição (pedido do usuário, 2026-12-28): igual à mesma opção em
-                     "Preparação e saída" — marcado, ignora o nome acima e usa um nome fixo com o
-                     tecido de cada bloco; o operador e o número ficam de fora de propósito (o
-                     usuário troca ao renomear o arquivo depois). Não é persistida entre sessões,
-                     igual ao campo "Nome do arquivo" acima (CustomFileNameBox começa sempre vazio). -->
-                <CheckBox x:Name="ReplacementModeCheck" Content="Modo Reposição (ignora o nome acima)"
-                          Checked="OnReplacementModeChanged" Unchecked="OnReplacementModeChanged" />
-                <TextBlock Foreground="#9A9AA0" FontSize="11" TextWrapping="Wrap" Margin="0,2,0,0"
-                           Text="Cada arquivo é nomeado &quot;OperadorENumeroDaReposição - &lt;tecido do bloco&gt;&quot; — troque &quot;OperadorENumeroDaReposição&quot; pelo operador e número reais ao renomear o arquivo depois. Mais de um arquivo com o mesmo tecido: numeração &quot; (1)&quot;, &quot; (2)&quot;… evita sobrescrever." />
-
                 <TextBlock Text="Modo de cor:" Style="{StaticResource Label}" />
                 <ComboBox x:Name="ColorModeCombo">
                     <ComboBox.ItemTemplate>
@@ -303,6 +293,18 @@
 
             <!-- Etapa 3: revisão (resumo de tudo escolhido nas etapas 1 e 2) + ações de pós-exportação. -->
             <StackPanel x:Name="Step3Panel" Visibility="Collapsed">
+                <!-- Pedido/Reposição (pedido do usuário, 2026-12-28; movido pra cá em 2026-12-28):
+                     Pedido (desmarcado, padrão) usa o nome do arquivo de "Nome do arquivo" (etapa 2) —
+                     digitado, ou o gerado automaticamente se em branco. Reposição (marcado) ignora
+                     esse nome e usa um nome fixo com o tecido de cada bloco; o operador e o número
+                     ficam de fora de propósito (o usuário troca ao renomear o arquivo depois). Não é
+                     persistida entre sessões, igual ao campo "Nome do arquivo" (CustomFileNameBox
+                     começa sempre vazio). -->
+                <CheckBox x:Name="ReplacementModeCheck" Content="Modo Reposição (ignora o nome do arquivo da etapa 2)"
+                          Checked="OnReplacementModeChanged" Unchecked="OnReplacementModeChanged" />
+                <TextBlock Foreground="#9A9AA0" FontSize="11" TextWrapping="Wrap" Margin="0,2,0,8"
+                           Text="Cada arquivo é nomeado &quot;Operador e Número da Reposição - &lt;tecido do bloco&gt;&quot; — troque &quot;Operador e Número da Reposição&quot; pelo operador e número reais ao renomear o arquivo depois. Mais de um arquivo com o mesmo tecido: numeração &quot; (1)&quot;, &quot; (2)&quot;… evita sobrescrever." />
+
                 <Border Background="#2A2A2E" BorderBrush="#3C3C40" BorderThickness="1" Padding="10" Margin="0,0,0,4">
                     <TextBlock x:Name="SummaryText" Foreground="#E4E4E6" FontSize="12" TextWrapping="Wrap" />
                 </Border>

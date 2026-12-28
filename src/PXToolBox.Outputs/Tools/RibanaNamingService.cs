@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using PXToolBox.Core.Result;
 using PXToolBox.Outputs.Abstractions;
 
@@ -10,10 +12,11 @@ namespace PXToolBox.Outputs.Tools
     /// texto centralizado com o nome da pasta do documento (1 cm menor que a peça, nos dois lados
     /// que ela permitir sem distorcer o texto), em texto branco com contorno preto (pedido do
     /// usuário, 2026-12-15 — a versão anterior copiava a formatação de um texto de referência
-    /// também selecionado; a seleção agora é só a peça) — agrupa os dois (peça duplicada + texto)
-    /// e nomeia o grupo com esse mesmo nome.
+    /// também selecionado; a seleção agora é só a peça) — agrupa o texto com a peça duplicada e
+    /// nomeia o grupo com esse mesmo nome. Peça já agrupada (ex.: ribana com 2 objetos): o texto
+    /// entra como irmão desses objetos, nunca um grupo dentro de outro (pedido do usuário, 2026-12-28).
     ///
-    /// A seleção precisa ter exatamente 1 objeto: a peça.
+    /// A seleção precisa ter exatamente 1 objeto: a peça (pode ser um grupo).
     ///
     /// "Nome da pasta" aqui NÃO é <c>OrderContextService.PedidoLabel</c> (o identificador do Nexor,
     /// que o próprio código daquela classe diz nunca dever ser chamado de "pedido" na UI) — é
@@ -25,8 +28,10 @@ namespace PXToolBox.Outputs.Tools
 
         /// <summary>Texto branco com contorno preto (pedido do usuário, 2026-12-15) — a espessura
         /// acompanha a escala do texto (<see cref="ShapeOutline.ScaleWithShape"/>), já que o texto é
-        /// redimensionado logo depois de aplicada.</summary>
-        private const double LabelOutlineWidthMillimeters = 0.3;
+        /// redimensionado logo depois de aplicada. Valor calibrado pra ficar equivalente a uns 12 pt
+        /// no resultado final (pedido do usuário, 2026-12-28, com referência visual: 0,3 mm rendia
+        /// só 0,468 mm no documento real — ~9,04x o valor anterior pra chegar em ~4,23 mm = 12 pt).</summary>
+        private const double LabelOutlineWidthMillimeters = 2.7;
 
         /// <summary>Tamanho inicial (pt) só para medir a proporção do texto — o tamanho final é
         /// escalado a partir daqui, nunca usado como está.</summary>
@@ -72,9 +77,13 @@ namespace PXToolBox.Outputs.Tools
                 return Refuse("Não foi possível medir o texto criado a partir do nome da pasta.");
             }
 
-            // Texto branco com contorno preto (pedido do usuário, 2026-12-15).
+            // Texto branco com contorno preto (pedido do usuário, 2026-12-15). Cantos/pontas
+            // arredondados e contorno atrás do preenchimento (pedido do usuário, 2026-12-28): sem
+            // isso, o contorno fica fino e com cantos vivos — comparado pelo usuário contra a
+            // referência desejada (Caneta de contorno: Cantos "arredondado", "Atrás do
+            // preenchimento" marcado).
             label.SetUniformFill(255, 255, 255);
-            label.SetOutline(new ShapeOutline(0, 0, 0, LabelOutlineWidthMillimeters, scaleWithShape: true));
+            label.SetOutline(new ShapeOutline(0, 0, 0, LabelOutlineWidthMillimeters, roundCorners: true, behindFill: true, scaleWithShape: true));
 
             // Uma escala só, nos dois eixos — nunca largura e altura escaladas por frações
             // diferentes, o que esmagaria/alongaria as letras. A dimensão que exige a MENOR escala
@@ -87,7 +96,12 @@ namespace PXToolBox.Outputs.Tools
             label.PositionY += piece.CenterY - label.CenterY;
             label.OrderToFront();
 
-            var group = arrangement.Group(new[] { label, piece });
+            // Peça selecionada é ela mesma um grupo (ex.: ribana com 2 objetos): o texto entra
+            // agrupado JUNTO com esses objetos, como irmãos — não como um grupo dentro de outro
+            // grupo (pedido do usuário, 2026-12-28). Peça simples (sem filhos): comportamento de
+            // sempre, só ela + o texto.
+            IReadOnlyList<ICorelShape> members = piece.Shapes.Count > 0 ? piece.Ungroup() : new[] { piece };
+            var group = arrangement.Group(members.Concat(new[] { label }).ToList());
             group.Name = folderName;
             arrangement.Select(new[] { group });
 

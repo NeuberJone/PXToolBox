@@ -131,7 +131,15 @@ namespace PXToolBox.Core.Nesting
     /// </summary>
     public static class ContourNester
     {
-        public const int MaximumItems = 500;
+        /// <summary>Pedido do usuário, 2026-12-28: levantado de 500 depois de medir (peças de
+        /// tamanho realista, rolo de 150 cm): 728 peças ~79s, 1000 ~130s, 2000 ~400s — tempo cresce
+        /// bem mais rápido que o número de peças (a busca em <see cref="Grid.FirstFit"/> reescaneia
+        /// boa parte do rolo já encaixado a cada peça nova; uma correção pontual nela
+        /// (<see cref="Grid._fullyBlockedThrough"/>) deu só 16–34% de ganho — o problema de fundo
+        /// pede um índice de busca melhor, fora do escopo desta mudança). 1000 cobre o caso medido
+        /// (728) com folga, mantendo o pior caso em ~2 min — aceitável porque o cálculo já roda em
+        /// background, com botão de cancelar (ver NestingWindow.OnCalculate).</summary>
+        public const int MaximumItems = 1000;
 
         public const long MaximumGridCells = 40_000_000;
 
@@ -571,12 +579,19 @@ namespace PXToolBox.Core.Nesting
             private readonly int? _rowLimit;
             private readonly int _words;
             private readonly List<ulong[]> _blocked = new List<ulong[]>();
+            private readonly ulong[] _fullRow;
 
             public Grid(int columns, int? rowLimit)
             {
                 _columns = columns;
                 _rowLimit = rowLimit;
                 _words = (columns + 63) / 64;
+                _fullRow = new ulong[_words];
+                for (var i = 0; i < _words; i++)
+                {
+                    var bitsInWord = Math.Min(64, _columns - i * 64);
+                    _fullRow[i] = bitsInWord >= 64 ? ulong.MaxValue : (1UL << bitsInWord) - 1;
+                }
             }
 
             private ulong[]? Row(int row) => row < _blocked.Count ? _blocked[row] : null;
@@ -585,6 +600,16 @@ namespace PXToolBox.Core.Nesting
             /// nenhum. Vale para sempre, porque as células só são bloqueadas, nunca liberadas.</summary>
             private readonly Dictionary<string, int> _firstFree = new Dictionary<string, int>();
 
+            /// <summary>Linhas [0, <see cref="_fullyBlockedThrough"/>) já têm TODAS as colunas bloqueadas —
+            /// nenhuma peça, de nenhum formato, cabe ali. Vale para qualquer <see cref="Mask.Key"/>, ao
+            /// contrário de <see cref="_firstFree"/> (que só vale pro mesmo formato); avançado em <see
+            /// cref="AdvanceFullyBlocked"/> logo depois de cada <see cref="Place"/>. Corrige o ponto de
+            /// partida de <see cref="FirstFit"/> pra não reescanear, peça a peça, linhas já 100% cheias no
+            /// topo do rolo (sem isso, cada peça de formato novo recomeçava a busca do zero e o tempo
+            /// virava superlinear com muitas peças — medido: 728 peças ~95s, 2000 peças ~8min antes
+            /// desta correção).</summary>
+            private int _fullyBlockedThrough;
+
             /// <summary>Primeira posição livre (linha menor, depois coluna menor) com o fundo ACIMA de
             /// <paramref name="bottomLimit"/>; null se não houver. No rolo sempre termina: abaixo da
             /// última linha bloqueada tudo está livre.</summary>
@@ -592,7 +617,7 @@ namespace PXToolBox.Core.Nesting
             {
                 if (mask.Columns > _columns) return null;
                 _firstFree.TryGetValue(mask.Key, out var start);
-                for (var row = start; ; row++)
+                for (var row = Math.Max(start, _fullyBlockedThrough); ; row++)
                 {
                     if (row + mask.Rows >= bottomLimit || (_rowLimit.HasValue && row + mask.Rows > _rowLimit.Value))
                     {
@@ -674,6 +699,27 @@ namespace PXToolBox.Core.Nesting
                         }
                     }
                 }
+
+                AdvanceFullyBlocked();
+            }
+
+            /// <summary>Avança <see cref="_fullyBlockedThrough"/> enquanto a próxima linha já tiver
+            /// todas as colunas bloqueadas — cada linha só é conferida uma vez em toda a vida da grade
+            /// (uma vez cheia, uma linha nunca mais é destravada).</summary>
+            private void AdvanceFullyBlocked()
+            {
+                while (_fullyBlockedThrough < _blocked.Count && IsFullyBlocked(_blocked[_fullyBlockedThrough]))
+                    _fullyBlockedThrough++;
+            }
+
+            private bool IsFullyBlocked(ulong[] line)
+            {
+                for (var i = 0; i < _words; i++)
+                {
+                    if ((line[i] & _fullRow[i]) != _fullRow[i]) return false;
+                }
+
+                return true;
             }
         }
     }

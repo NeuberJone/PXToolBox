@@ -91,15 +91,15 @@ namespace PXToolBox.Tests
             Assert.Equal("Salvo em \"E:\\Maquina\\Bandeira - Time X.cdr\".", result.Message);
         }
 
-        // Modo Reposição (tela "Preparação e saída"): nome fixo "OperadorENumeroDaReposição -
+        // Modo Reposição (tela "Preparação e saída"): nome fixo "Operador e Número da Reposição -
         // <Tecido>.cdr" — mesmo nome pros três botões, de propósito; operador/número não vêm do PX.
         [Theory]
-        [InlineData("Algodão", "C:\\Saidas\\OperadorENumeroDaReposição - Algodão.cdr")]
-        [InlineData(null, "C:\\Saidas\\OperadorENumeroDaReposição - Tecido.cdr")]
-        [InlineData("", "C:\\Saidas\\OperadorENumeroDaReposição - Tecido.cdr")]
-        [InlineData("   ", "C:\\Saidas\\OperadorENumeroDaReposição - Tecido.cdr")]
-        [InlineData("  Malha PV  ", "C:\\Saidas\\OperadorENumeroDaReposição - Malha PV.cdr")]
-        [InlineData("Algodão/Liso: 100%", "C:\\Saidas\\OperadorENumeroDaReposição - Algodão_Liso_ 100%.cdr")]
+        [InlineData("Algodão", "C:\\Saidas\\Operador e Número da Reposição - Algodão.cdr")]
+        [InlineData(null, "C:\\Saidas\\Operador e Número da Reposição - Tecido.cdr")]
+        [InlineData("", "C:\\Saidas\\Operador e Número da Reposição - Tecido.cdr")]
+        [InlineData("   ", "C:\\Saidas\\Operador e Número da Reposição - Tecido.cdr")]
+        [InlineData("  Malha PV  ", "C:\\Saidas\\Operador e Número da Reposição - Malha PV.cdr")]
+        [InlineData("Algodão/Liso: 100%", "C:\\Saidas\\Operador e Número da Reposição - Algodão_Liso_ 100%.cdr")]
         public void BuildReplacementFilePath_UsesFabricOrFallback(string? fabric, string expected)
         {
             var service = new OutputPreparationService();
@@ -118,7 +118,7 @@ namespace PXToolBox.Tests
             var result = service.SaveOutput(document, path);
 
             Assert.True(result.IsSuccess);
-            Assert.Equal("Salvo em \"E:\\Maquina\\OperadorENumeroDaReposição - Algodão.cdr\".", result.Message);
+            Assert.Equal("Salvo em \"E:\\Maquina\\Operador e Número da Reposição - Algodão.cdr\".", result.Message);
         }
     }
 }

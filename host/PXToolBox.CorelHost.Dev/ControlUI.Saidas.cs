@@ -101,7 +101,7 @@ namespace PXToolBoxDev
                 }
 
                 // Pedido (padrão): "<saída>.cdr" ou "<saída> - <layout>.cdr", como sempre. Reposição:
-                // "OperadorENumeroDaReposição - <Tecido>.cdr" — mesmo nome para os três botões (pedido
+                // "Operador e Número da Reposição - <Tecido>.cdr" — mesmo nome para os três botões (pedido
                 // do usuário; ele troca o operador/número reais ao renomear o arquivo depois).
                 var filePath = isReplacementMode
                     ? _output.BuildReplacementFilePath(outputFolder, context?.Fabric)

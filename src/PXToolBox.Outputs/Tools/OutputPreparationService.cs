@@ -26,7 +26,7 @@ namespace PXToolBox.Outputs.Tools
         /// <summary>Modo Reposição (tela "Preparação e saída"): o operador e o número da
         /// reposição não vêm de nenhum dado do PX — ficam como este texto literal, pro usuário
         /// trocar ao renomear o arquivo depois (pedido do usuário, 2026-12-28).</summary>
-        public const string ReplacementFileNamePlaceholder = "OperadorENumeroDaReposição";
+        public const string ReplacementFileNamePlaceholder = "Operador e Número da Reposição";
 
         public OperationResult PrepareForOutput(ICorelDocument document, string outputName)
         {
@@ -94,7 +94,7 @@ namespace PXToolBox.Outputs.Tools
                 : $"{folder}\\{outputName} - {layoutName}.cdr";
         }
 
-        /// <summary>Modo Reposição: "OperadorENumeroDaReposição - &lt;Tecido&gt;.cdr" — mesmo nome
+        /// <summary>Modo Reposição: "Operador e Número da Reposição - &lt;Tecido&gt;.cdr" — mesmo nome
         /// pros três botões (Escudo/Bandeira/Faixa), de propósito (pedido do usuário). Tecido sem
         /// informar (contexto de produção não carregado, ou carregado sem o campo Tecido) cai no
         /// texto fixo "Tecido", mesma convenção de <see
